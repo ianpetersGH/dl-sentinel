@@ -1,0 +1,53 @@
+HOW TO UPDATE DL SENTINEL
+=========================
+Package version {version} ({commit}), built {built_at}
+Packaged sentinel_config.json: {device_count} devices
+Golden schedule exported:      {exported_at}
+Schedule fingerprint:          {fingerprint}
+
+NEW INSTALLATION
+----------------
+Follow docs/one_pager.md before starting. The default sentinel_config.json
+contains examples. Replace the credentials and device settings, then check
+the configuration. The source demo is a separate download.
+
+EXISTING INSTALLATION
+---------------------
+Never extract over a running installation. Read docs/runbook.md section 15
+and release_checks.md. The public package is for a code update only.
+Its example devices and settings are expected to differ from your site.
+Never copy those values or apply patches sourced from them to your server.
+
+1. Record the installed version and paused rooms. Confirm no calls are in
+   progress. Extract the new ZIP somewhere other than the install. Keep a
+   tested backup of the current installation, configuration and database.
+2. Run STOP_DLSENTINEL.bat in the existing install. Wait for confirmation.
+3. From a PowerShell window in the NEW package, preview the upgrade.
+   Adjust the target path if your installation lives elsewhere.
+
+   .\python_embed\python.exe tools\upgrade_install.py --target "C:\DLSentinel-Windows" --backup-db
+
+   Review the paths, old version, replacements and preserved state. If they
+   are correct, repeat that command with --apply at the end. The backup
+   includes the database only when --backup-db is supplied. The alternative
+   UPGRADE_DLSENTINEL.bat prompts for YES and omits the database backup.
+4. Keep your own sentinel_config.json. Before restarting, review settings
+   introduced since the old version. Only use the patch helper with an
+   approved private package. See docs/runbook.md section 15.
+5. Only for a planned PRIVATE site change, review the relevant note below.
+   Otherwise skip both. Never infer a change request from the sample data.
+   - Device replacement: UPGRADE_WITH_CONFIG_CHANGE.txt. Check paused rooms
+     before enabling monitoring.
+   - If the header says "no schedule shipped", skip schedule sync.
+   - Offline schedule change: UPGRADE_WITH_SCHEDULE_CHANGE.txt. Review
+     SYNC_SCHEDULE.bat's plan in the install. If the database has changed,
+     re-export and review. Do not bypass that check with --force.
+6. From the INSTALL, run the checks in docs/one_pager.md section 5.
+   After a successful check, start once with START_DLSENTINEL.bat. If a
+   private procedure already restarted the service, verify it directly.
+   Check the dashboard build, /healthz, login, paused rooms and schedule.
+   Run release_checks.md against the verified installation as applicable.
+
+If a migration fails, stop and restore matching code, configuration and
+database backups together. A restore discards later writes. Follow the
+recovery procedure in docs/runbook.md with the operator present.

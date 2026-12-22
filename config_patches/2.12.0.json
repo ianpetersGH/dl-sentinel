@@ -1,0 +1,13 @@
+{
+  "version": "2.12.0",
+  "description": "Credentials into config (#472) and the deploy token for agent-driven upgrades (#551). A server that already has a web block keeps it; only the missing pieces are added.",
+  "ops": [
+    {"op": "add_if_absent", "path": "web", "value": {
+      "secret_key": "${generate:hex32}",
+      "api_token": "${laptop:web.api_token}",
+      "users": "${laptop:web.users}"
+    }},
+    {"op": "add_if_absent", "path": "web.deploy_token",
+     "value": "${laptop:web.deploy_token}"}
+  ]
+}

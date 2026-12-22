@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block csrf_meta %}{% endblock %}
+{% block title %}DL SENTINEL - Log in{% endblock %}
+{% block style %}
+<style>
+  body { min-height: 100vh; display: grid; place-items: center; }
+  main {
+    width: min(360px, calc(100vw - 32px)); background: var(--panel);
+    border: 1px solid var(--hairline); padding: 24px;
+  }
+  h1 { margin: 0 0 6px; font-size: 16px; letter-spacing: 2px; }
+  p { margin: 0 0 18px; color: var(--paused); }
+  form { display: grid; gap: 14px; }
+  label { display: grid; gap: 5px; }
+  input {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--paused); padding: 9px; font: inherit;
+  }
+  input:focus { outline: 2px solid var(--in-call); outline-offset: 1px; }
+  button {
+    background: var(--in-call); color: #000; border: 0; padding: 9px;
+    cursor: pointer; font: inherit; font-weight: bold;
+  }
+  button:hover { filter: brightness(1.15); }
+  .error { color: var(--down); margin: 0; }
+</style>
+{% endblock %}
+{% block header %}{% endblock %}
+{% block conn_error %}{% endblock %}
+{% block main %}
+  <h1>DL SENTINEL</h1>
+  <p>Log in to continue.</p>
+  <form method="post" action="{{ url_for('auth.login', next=next_url) }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <label for="username">Username
+      <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+    </label>
+    <label for="password">Password
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+    </label>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <button type="submit">Log in</button>
+  </form>
+{% endblock %}

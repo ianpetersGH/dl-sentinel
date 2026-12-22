@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% set page = "board" %}
+{% block title %}DL SENTINEL - Class Board{% endblock %}
+{% block style %}
+<style>
+  /* A room a district closure left out of today's class. */
+  tr.closed td { opacity: .55; }
+  main { padding: 10px; display: flex; flex-direction: column; gap: 14px; }
+  .class-card { background: var(--panel); padding: 14px; }
+  .class-head {
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--hairline); padding-bottom: 8px;
+  }
+  .class-head h2 { margin: 0; font-size: 14px; }
+  .pill {
+    padding: 1px 8px; border: 1px solid currentColor; border-radius: 10px;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 1px;
+  }
+  table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+  th, td { text-align: left; padding: 6px; border-bottom: 1px solid #21262d; }
+  th { color: var(--paused); font-weight: normal; font-size: 11px;
+       text-transform: uppercase; letter-spacing: 1px; }
+  button {
+    background: var(--bg); color: var(--text); border: 1px solid var(--paused);
+    padding: 3px 8px; cursor: pointer; font: inherit; font-size: 12px;
+  }
+  button:hover:enabled { background: var(--hairline); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-danger { color: var(--down); border-color: var(--down); }
+  .btn-danger:hover:enabled { background: var(--down); color: #fff; }
+  .btn-primary { background: var(--in-call); color: #000; font-weight: bold; border-color: var(--in-call); }
+  .btn-primary:hover:enabled { background: #79c0ff; }
+  .pill.ready-ok { color: var(--ok); border-color: var(--ok); }
+  .pill.ready-warn { color: var(--warn); border-color: var(--warn); }
+  .empty { color: var(--paused); padding: 20px 10px; }
+  /* What the last board action said; takes no room until it says something. */
+  .msg { color: var(--warn); margin-top: 8px; min-height: 16px; }
+  #board-msg { margin: 10px 10px 0; min-height: 0; }
+  #board-msg:empty { display: none; }
+  /* A room that would not hang up is not a warning, it is a live classroom. */
+  .msg.bad { color: var(--down); font-weight: bold; }
+  .disagree { color: var(--warn); }
+  /* A room in the call twice, or in another call too. */
+  .stacked-badge {
+    display: inline-block; margin-left: 8px; padding: 0 6px;
+    border: 1px solid currentColor; border-radius: 10px; font-size: 11px;
+    cursor: help; white-space: nowrap;
+  }
+  .stacked-badge.critical { color: var(--down); }
+  .stacked-badge.warning { color: var(--warn); }
+  .stacked-badge.info { color: var(--in-call); }
+  /* Hang up the one extra call beside the badge that names it. */
+</style>
+{% endblock %}
+{% block before_main %}
+  <div id="board-msg" class="msg" role="status"></div>
+{% endblock %}
+{% block main_attrs %} id="board"{% endblock %}
+{% block scripts %}
+<script type="module">
+import { FreshnessTracker, authFetch } from "/static/js/api.js";
+import { classCard } from "/static/js/board.js";
+import { el } from "/static/js/dom.js";
+
+const freshness = new FreshnessTracker(true);
+freshness.initAutoPaint();
+
+const LIVE_STATUSES = {{ live_statuses|tojson }};
+
+async function refresh() {
+  let data;
+  try {
+    const r = await authFetch("/api/board");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    data = await r.json();
+  } catch (e) {
+    freshness.markDead(e.message || "fetch failed");
+    return;
+  }
+  freshness.markFresh(data.generated_at);
+
+  const board = document.getElementById("board");
+  board.replaceChildren();
+  if (!data.classes.length) {
+    board.appendChild(el("div", "No classes running or starting in the next 90 minutes.", "empty"));
+    return;
+  }
+  data.classes.forEach(cls => board.appendChild(classCard(cls, LIVE_STATUSES, refresh)));
+}
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+{% endblock %}

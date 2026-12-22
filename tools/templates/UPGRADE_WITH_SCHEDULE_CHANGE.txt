@@ -1,0 +1,125 @@
+PUSHING A SCHEDULE CHANGE WITH AN UPGRADE
+=========================================
+Package version {version} ({commit}), built {built_at}
+Golden schedule exported: {exported_at}
+Schedule fingerprint:     {fingerprint}
+
+Read this before running UPGRADE_DLSENTINEL.bat if this package is meant to
+change the class schedule. The upgrader will NOT do it for you.
+
+This is the OFFLINE FALLBACK. Schedule changes normally go straight to the
+running server over the API (Claude Code's MCP tools: the granular tools, or
+apply_schedule for anything wider), with the service up and no package
+involved; the private site repository's schedule\ is refreshed from the server afterwards
+as a record. Use this note only when the change had to travel in a package
+because the service was down. docs/runbook.md section 17 has both paths.
+
+If the two lines above say "no schedule shipped", this package carries no
+schedule at all and none of the rest of this note applies. Run the ordinary
+upgrade.
+
+
+WHY THE UPGRADER LEAVES THE SCHEDULE ALONE
+------------------------------------------
+The schedule is not a file on the server. Classes, no-school days, per-class
+cancellations, meeting rooms and outside destinations are rows in
+sentinel_history.db, next to years of poll history, call legs and alerts.
+That database is on the upgrader's PRESERVED list because it is the only copy
+of the fleet's history, and no package will ever ship one.
+
+Only private site builds with a schedule carry these files in
+schedule\ - five CSVs plus EXPORTED_FROM.json, exported from a server and
+committed to the private site repository. The upgrade puts those files on the server. A
+second, deliberate step reads them and writes the rows.
+
+That second step is SYNC_SCHEDULE.bat, and it is the only thing in the
+package that touches the schedule. Unlike the online apply, it never talks
+to Pexip: it neither provisions nor deletes a conference itself.
+
+
+THE DRIFT CHECK IS THE PART THAT MATTERS
+-----------------------------------------
+Between the export in the private site repository and this maintenance window, somebody
+may have added a class on the server, cancelled a date, or retired a room.
+None of that is in the files you are about to push. Applying them anyway
+would delete that work without saying so.
+
+EXPORTED_FROM.json records a fingerprint of the server state the export came
+from. SYNC_SCHEDULE.bat recomputes that fingerprint from the live database
+and compares. If they differ it prints a line-by-line diff of what is
+different, refuses, and writes nothing.
+
+That refusal is not a failure. It means the private site repository copy is out of date
+and the fix is upstream:
+
+  1. On the server, export the live schedule:
+
+       python_embed\python.exe tools\schedule_sync.py --export
+
+  2. Copy the six files out of schedule\, put them in the private site repository, and
+     look at the diff. Keep what the server has, or overwrite it, on
+     purpose, one row at a time.
+
+  3. Commit, cut a new package, and start this procedure again.
+
+--force applies anyway and discards every change made on the server since
+the export was taken, including classes added there. It exists for the case
+where you have looked at the diff and decided the private site repository is right. It is
+not a way to get past a message you did not read.
+
+
+THE PROCEDURE
+-------------
+Do this in order. Steps 1-3 are the ordinary upgrade; 4-7 push the schedule.
+
+  1. Extract this package somewhere OTHER than the install directory.
+     Never extract over C:\DLSentinel-Windows.
+
+  2. Run STOP_DLSENTINEL.bat on the server. Both the upgrader and the
+     schedule sync refuse to run underneath a live service, and for the
+     sync the reason is blunt: it writes to the database the service has
+     open.
+
+  3. Run UPGRADE_DLSENTINEL.bat from this extracted package. Read the plan,
+     then type YES. Code and schedule\ are now current on the server; the
+     rows in the database are still the old ones.
+
+  4. Go to the install (C:\DLSentinel-Windows) and run SYNC_SCHEDULE.bat
+     from THERE, not from this package. It uses the install's own copy of
+     schedule\ - the one step 3 just replaced - and the install's database.
+
+  5. Read the plan it prints. It writes nothing until you type YES. The plan
+     names every class it would create, update, reactivate or retire, every
+     meeting room and outside destination, every no-school day and every
+     cancellation. A class missing from the files is RETIRED, never deleted:
+     its call history stays and the class stops running.
+
+     Type YES. Before the first write it copies sentinel_history.db to
+     backups\schedule_apply_<timestamp>\ and drops the plan in beside it as
+     apply_report.txt.
+
+  6. Run START_DLSENTINEL.bat. New meeting rooms are provisioned on the
+     Management Node during the first materialize pass at startup, so give
+     it a minute, then open /schedule and confirm the calendar looks like
+     the term you expect.
+
+  7. Clean up Pexip by hand for any room the sync retired. The sync prints
+     those aliases and does not delete anything on the Management Node -
+     retiring a room here only marks it inactive in DL Sentinel. Delete
+     those conferences in the Management Node yourself if the room is
+     really gone.
+
+
+IF IT GOES WRONG
+----------------
+Step 5 wrote one thing: sentinel_history.db. The copy it took before writing
+is in backups\schedule_apply_<timestamp>\, with the plan beside it. Stop the
+service, copy that database back over sentinel_history.db, and start it
+again. Poll history and call legs are in the same file, so restoring loses
+anything the service recorded between the apply and the restore - which,
+with the service stopped throughout, should be nothing.
+
+Rolling the CODE back is a different job  -  re-run UPGRADE_DLSENTINEL.bat
+from the previous package. See docs/runbook.md section 15. The schedule
+procedure in full, including the export-and-diff half that happens before a
+package is ever cut, is docs/runbook.md section 17.

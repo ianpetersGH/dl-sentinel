@@ -1,0 +1,141 @@
+{
+  "poll_interval_sec": 60,
+  "school_hours": "07:30-15:30",
+  "timezone": "America/New_York",
+  "scheduling_enabled": false,
+  "dial_direction": "pexip",
+  "schedule_view": {
+    "day_start": "07:00",
+    "day_end": "17:00"
+  },
+  "display_names": {
+    "Applegate": "Applegate",
+    "Hilltop": "Hill"
+  },
+  "pexip": {
+    "address": "https://pexip-mgmt.example.org",
+    "username": "dl-sentinel",
+    "password": "CHANGEME",
+    "verify_tls": true,
+    "system_location": "Demo region",
+    "default_host_view": "four_mains_zero_pips",
+    "default_guest_view": null
+  },
+  "tutoring": {
+    "enabled": true,
+    "lead_minutes": 10,
+    "poll_interval_sec": 90,
+    "late_start_grace_min": 5,
+    "report_delay_min": 15,
+    "report_retry_min": 10,
+    "report_cutoff_min": 180,
+    "early_end_grace_min": 5,
+    "min_together_pct": 75
+  },
+  "zoom": {
+    "account_id": "",
+    "client_id": "",
+    "client_secret": ""
+  },
+  "web": {
+    "secret_key": "CHANGEME-USE-A-UNIQUE-SESSION-KEY",
+    "api_token": "CHANGEME-USE-A-UNIQUE-API-CREDENTIAL",
+    "users": [
+      {
+        "username": "operator",
+        "password_hash": "CHANGEME-USE-tools/hash_password.py",
+        "role": "admin"
+      }
+    ]
+  },
+  "http_feedback": {
+    "retired_servers": [
+      {
+        "hosts": [
+          "tms.example.org",
+          "192.0.2.228"
+        ],
+        "reason": "Retired example controller"
+      },
+      {
+        "hosts": [
+          "old.example.org",
+          "192.0.2.229",
+          "backup.example.org"
+        ],
+        "reason": "Example alternate controller"
+      }
+    ]
+  },
+  "fleet_policy": {
+    "suppressed_diagnostics": [
+      "SIPListenPortAndOutboundMode"
+    ],
+    "volatile_settings": [
+      "^Audio(?: \\d+)? Input(?: \\d+)? HDMI \\d+ Mode(?: \\d+)?$"
+    ],
+    "listenport_warning": "WARNING: SIP ListenPort: On disables Pexip dial-out for this fleet.",
+    "closure_excluded_schools": [
+      "Network Core"
+    ]
+  },
+  "connection_types": [
+    {
+      "key": "partner",
+      "label": "PARTNER",
+      "domains": [
+        "vc.partner.example"
+      ],
+      "title": "Classes with a partner's VMR, where the partner schedules and dials."
+    },
+    {
+      "key": "college",
+      "label": "COLLEGE",
+      "name_pattern": "\\bcollege\\b",
+      "title": "Classes with a Zoom link provided by the college: an external room with College in its name."
+    }
+  ],
+  "devices": [
+    {
+      "name": "Applegate Studio",
+      "school": "Applegate",
+      "ip": "192.0.2.11",
+      "monitor": false,
+      "port": 443,
+      "protocol": "auto",
+      "username": "admin",
+      "password": "CHANGEME",
+      "sip_uri": "8811@video.example.org",
+      "model": "Room Kit Plus",
+      "asset_id": "DEMO-11",
+      "type": "codec",
+      "auto_answer": false
+    },
+    {
+      "name": "Hilltop Studio",
+      "school": "Hilltop",
+      "ip": "192.0.2.12",
+      "monitor": false,
+      "port": 443,
+      "protocol": "auto",
+      "username": "admin",
+      "password": "CHANGEME",
+      "sip_uri": "8812@video.example.org",
+      "model": "Room Kit Plus",
+      "asset_id": "DEMO-12",
+      "type": "codec",
+      "auto_answer": false
+    }
+  ],
+  "closings": {
+    "mode": "off",
+    "names": {
+      "Applegate": [
+        "Applegate CSD"
+      ],
+      "Hilltop": [
+        "Hilltop-Lakeshore CSD"
+      ]
+    }
+  }
+}

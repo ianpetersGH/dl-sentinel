@@ -1,0 +1,12 @@
+{
+  "version": "2.17.0",
+  "description": "Fleet data out of the code (#473): the retired HttpFeedback servers and the fleet policy (suppressed diagnostics, volatile settings, the ListenPort note, schools that are not districts) and the partner connection types for the schedule filter become config blocks, filled from the laptop's config. A server that already has a block keeps it.",
+  "ops": [
+    {"op": "add_if_absent", "path": "http_feedback",
+     "value": "${laptop:http_feedback}"},
+    {"op": "add_if_absent", "path": "fleet_policy",
+     "value": "${laptop:fleet_policy}"},
+    {"op": "add_if_absent", "path": "connection_types",
+     "value": "${laptop:connection_types}"}
+  ]
+}

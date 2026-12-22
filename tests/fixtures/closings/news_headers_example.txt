@@ -1,0 +1,7 @@
+HTTP/2 200
+content-type: application/json; charset=utf-8
+date: Thu, 12 Nov 2026 16:45:28 GMT
+cache-control: max-age=60
+age: 12
+x-cache: Hit from cloudfront
+server: news.example.org

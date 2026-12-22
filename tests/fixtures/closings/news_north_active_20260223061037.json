@@ -1,0 +1,62 @@
+[
+    {
+        "orgType": "Private/Religious School",
+        "closings": [
+            {
+                "status": "Closed",
+                "accountName": "Example Christian Academy",
+                "expires": "02/24/2026"
+            },
+            {
+                "status": "Delayed 2 Hrs, Final decision by 7 a.m.",
+                "accountName": "Example Day School",
+                "expires": "02/24/2026"
+            }
+        ]
+    },
+    {
+        "orgType": "Public School/District",
+        "closings": [
+            {
+                "status": "Closed",
+                "accountName": "Applegate CSD",
+                "expires": "02/24/2026"
+            },
+            {
+                "status": "Delayed 2 Hrs",
+                "accountName": "Centerville Valley CSD",
+                "expires": "02/24/2026"
+            },
+            {
+                "status": "Closed",
+                "accountName": "Lakemont County Technical SD",
+                "expires": "02/24/2026"
+            },
+            {
+                "status": "Closed",
+                "accountName": "Hilltop-Lakeshore CSD",
+                "expires": "02/24/2026"
+            },
+            {
+                "status": "Closed",
+                "accountName": "Northgate Regional SD",
+                "expires": "02/24/2026"
+            },
+            {
+                "status": "Closed, Offices Closed",
+                "accountName": "Riverside CSD",
+                "expires": "02/24/2026"
+            }
+        ]
+    },
+    {
+        "orgType": "Nonprofit / Service",
+        "closings": [
+            {
+                "status": "Closed",
+                "accountName": "Example Senior Center",
+                "expires": "02/24/2026"
+            }
+        ]
+    }
+]

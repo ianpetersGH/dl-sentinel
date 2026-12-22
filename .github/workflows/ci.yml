@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: 'pip'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies, linter and coverage
+        # Ruff is pinned so a new release cannot fail the gate overnight;
+        # bump it on purpose and fix what the new version finds.
+        run: pip install --require-hashes -r requirements-dev.lock
+      - name: Reject tracked site data
+        run: python tools/dev/check_public_tree.py --strict --public
+      - name: Run Ruff linter
+        # pyflakes, pycodestyle, bugbear and simplify; line length is not
+        # gated. Tests may nest a with-block (subTest, patch, assertRaises)
+        # rather than fold it into one statement.
+        run: >-
+          ruff check --select F,E,W,B,SIM --ignore E501
+          --per-file-ignores 'tests/**:SIM117'
+          sentinel dl_sentinel.py tests tools
+      - name: Require node for the browser-code tests
+        run: node --version
+      - name: Run unit tests under coverage
+        run: coverage run --branch --source=sentinel -m unittest discover -s tests -v
+      - name: Enforce the coverage floor
+        run: coverage report --fail-under=88
+      - name: Generate Coverage Summary
+        if: always()
+        run: coverage report --format=markdown >> $GITHUB_STEP_SUMMARY
+
+  # Parallel legs without coverage; Windows 3.11 is the shipped package's interpreter.
+  test:
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: windows-latest
+            python-version: "3.11"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: 'pip'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies and the parallel test runner
+        run: pip install --require-hashes -r requirements-dev.lock
+      - name: Require node for the browser-code tests
+        # The JS tests skip without node; fail loudly instead.
+        run: node --version
+      - name: Byte-compile all sources
+        run: python -m compileall -q sentinel dl_sentinel.py tests tools
+      - name: Run unit tests in parallel
+        # `python -m` puts the repo root on sys.path for `import sentinel`.
+        run: python -m pytest -q -p no:cacheprovider -n 4 tests

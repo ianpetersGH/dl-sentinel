@@ -1,0 +1,135 @@
+PUSHING A CONFIG CHANGE WITH AN UPGRADE
+=======================================
+Package version {version} ({commit}), built {built_at}
+Packaged sentinel_config.json: {device_count} devices
+
+Only use this procedure with an approved PRIVATE site package.
+Never replace a working configuration with example settings.
+
+Read this before running UPGRADE_DLSENTINEL.bat if this release is meant to
+change the server's device list. The upgrader will NOT do it for you.
+
+
+WHY THE UPGRADER LEAVES THE CONFIG ALONE
+----------------------------------------
+sentinel_config.json is on the upgrader's PRESERVED list, next to
+sentinel_history.db and reports/. That is deliberate and it is not a bug:
+the running service WRITES that file back every time somebody toggles a
+device's monitor flag in the dashboard. If the upgrade copied the packaged
+config over the live one, every pause made on the server since the package
+was built would silently revert, and the operator would find out when a room
+under construction started paging again.
+
+So the upgrade replaces code and keeps state. A config change travels
+separately, by hand, with the swap below.
+
+
+BEFORE YOU TOUCH ANYTHING: READ THE DRY RUN
+-------------------------------------------
+UPGRADE_DLSENTINEL.bat prints a plan and writes nothing until you type YES.
+Its CONFIG section compares the packaged config against the server's and is
+the only place the real difference is visible. Read all five lines of it:
+
+  devices_added      in this package, not on the server   -> the new rooms
+  devices_removed    on the server, not in this package   -> the retirements
+  keys_added         new settings this release expects    -> ADD BY HAND
+  keys_removed       settings this package dropped        -> usually harmless
+  monitor_differs    THE DANGEROUS ONE. See below.
+
+If it says "No differences from the packaged config", the server already has
+this config and there is nothing to push. Stop here and run the ordinary
+upgrade.
+
+
+THE MONITOR FLAGS ARE THE PART THAT BITES
+------------------------------------------
+monitor_differs lists rooms whose monitor flag is one value in the package
+and the other on the server. The server's value is the real one  -  somebody
+paused that room for a reason the repository has no way to know, usually
+construction or a codec that is out for repair. Overwriting the config
+re-arms every one of them.
+
+The packaged config has monitoring switched OFF for these rooms:
+
+{monitor_off}
+Any room that is paused on the server but NOT in that list will start
+alerting again the moment the service restarts. Write down what monitor_differs
+reported, and re-pause those rooms from the dashboard as the last step.
+
+
+THE PROCEDURE
+-------------
+Do this in order. Steps 1-3 are the ordinary upgrade; 4-7 are the config push.
+
+  1. Extract this package somewhere OTHER than the install directory.
+     Never extract over C:\DLSentinel-Windows.
+
+  2. Run STOP_DLSENTINEL.bat on the server. The upgrader refuses to run
+     underneath a live service, and a running service will rewrite the
+     config file out from under step 5.
+
+  3. Run UPGRADE_DLSENTINEL.bat from this extracted package. Read the plan,
+     copy the CONFIG section somewhere you can refer to it, then type YES.
+     Code is now current; the config is still the old one.
+
+  4. Back up the live config by hand, even though step 3 already made one:
+
+       copy C:\DLSentinel-Windows\sentinel_config.json ^
+            C:\DLSentinel-Windows\backups\sentinel_config.json.pre_push
+
+  5. Apply the config update to C:\DLSentinel-Windows\sentinel_config.json:
+
+     a) If devices/settings ALSO match the packaged file and you want to
+        replace the whole file, run from THIS package's folder:
+
+          copy /Y sentinel_config.json C:\DLSentinel-Windows\sentinel_config.json
+
+        Then re-pause any rooms monitor_differs flagged in step 7.
+
+     b) If you ONLY need to add the new "web" block (e.g. keys_added reports
+        "web") and keep existing monitor flags untouched, add a "web" section
+        inside C:\DLSentinel-Windows\sentinel_config.json with:
+
+          - "secret_key": "<SECRET_KEY>"   (64 hex chars, kept stable across
+            restarts; changing it signs browsers out)
+          - "api_token": "<API_TOKEN>"     (bearer token for agents; also
+            export DL_SENTINEL_TOKEN to match on operator laptops)
+          - "users": array of entries with:
+              "username": "<USERNAME>"
+              "password_hash": "<PASSWORD_HASH>"
+              "role": "admin" or "tutoring"
+
+        Never copy plaintext passwords into "password_hash". Generate each
+        hash interactively with:
+
+          .\python_embed\python.exe tools\hash_password.py
+
+        Or copy the entire "web" object from this package's
+        sentinel_config.json (if already provisioned there) into
+        C:\DLSentinel-Windows\sentinel_config.json. The web service refuses
+        to start if web.secret_key, web.api_token, or web.users is missing.
+
+     Validate the edited file before starting the service:
+
+       .\python_embed\python.exe dl_sentinel.py --check-config ^
+         --config C:\DLSentinel-Windows\sentinel_config.json
+
+  6. Run START_DLSENTINEL.bat. Open the dashboard, log in, and confirm the
+     device count matches the number at the top of this file, and that the
+     rooms the plan listed under devices_added are present.
+
+  7. Re-pause every room that monitor_differs flagged as paused-on-server
+     (if you used step 5a). The dashboard does this per device; it writes
+     straight back to the config file, so nothing further is needed.
+
+
+IF IT GOES WRONG
+----------------
+The config is the only thing step 5 changed, and you have two copies of the
+old one: backups\sentinel_config.json.pre_push from step 4, and the timestamped
+backup directory the upgrader wrote in step 3. Stop the service, copy either
+one back over sentinel_config.json, and start it again. The history database
+is untouched by any of this.
+
+Rolling the CODE back is a different job  -  re-run UPGRADE_DLSENTINEL.bat from
+the previous package. See docs/runbook.md section 15.

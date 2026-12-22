@@ -1,0 +1,30 @@
+{
+  "devices": {
+    "Applegate Studio": {
+      "ip": "192.0.2.11",
+      "school": "Applegate",
+      "file": "applegate_studio.txt",
+      "reachable": true,
+      "last_error": null,
+      "last_verified": "2026-09-01T08:00:00",
+      "last_changed": "2026-09-01T08:00:00",
+      "product": "Demo codec",
+      "version": "1.0"
+    },
+    "Hilltop Studio": {
+      "ip": "192.0.2.12",
+      "school": "Hilltop",
+      "file": "hilltop_studio.txt",
+      "reachable": true,
+      "last_error": null,
+      "last_verified": "2026-09-01T08:00:00",
+      "last_changed": "2026-09-01T08:00:00",
+      "product": "Demo codec",
+      "version": "1.0"
+    }
+  },
+  "meta": {
+    "created": "2026-09-01T08:00:00",
+    "runs": []
+  }
+}

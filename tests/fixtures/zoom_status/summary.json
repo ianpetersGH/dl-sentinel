@@ -1,0 +1,47 @@
+{
+  "components": [
+    {
+      "id": "example00001",
+      "name": "Zoom Meetings",
+      "status": "operational"
+    },
+    {
+      "id": "example00002",
+      "name": "Zoom Rooms",
+      "status": "operational"
+    },
+    {
+      "id": "example00003",
+      "name": "Zoom Rooms",
+      "status": "operational"
+    },
+    {
+      "id": "example00004",
+      "name": "Zoom Rooms",
+      "status": "operational"
+    },
+    {
+      "id": "3ml2fn8g0psv",
+      "name": "Zoom Conference Room Connector",
+      "status": "operational"
+    },
+    {
+      "id": "example00005",
+      "name": "Zoom Webinars",
+      "status": "operational"
+    }
+  ],
+  "incidents": [],
+  "scheduled_maintenances": [
+    {
+      "name": "Example completed maintenance",
+      "status": "completed",
+      "components": [
+        {
+          "id": "3ml2fn8g0psv",
+          "name": "Zoom Conference Room Connector"
+        }
+      ]
+    }
+  ]
+}

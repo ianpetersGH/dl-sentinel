@@ -1,0 +1,207 @@
+/* DL Sentinel's stylesheet: the palette, the page chrome every template
+   shares (templates/base.html), and the calendar the Schedule and Tutoring
+   tabs both draw. A page's own rules stay in its template's style block,
+   which loads after this sheet and so wins where the two differ. */
+
+/* Palette mirrors sentinel.constants.PALETTE — keep in sync.
+   tests/test_ui_tokens.py holds every text token to WCAG AA on both
+   surfaces. */
+:root {
+  --bg: #0d1117; --panel: #161b22; --text: #c9d1d9;
+  --ok: #3fb950; --warn: #d29922; --down: #f85149;
+  --in-call: #58a6ff; --paused: #7d8590;
+  /* Non-text borders and grid rules only — never text. */
+  --hairline: #30363d;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: "Cascadia Code", Consolas, Menlo, monospace; font-size: 13px;
+}
+a { color: var(--in-call); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.muted { color: var(--paused); }
+
+/* -- the tab bar (templates/base.html, static/js/nav.js) -----------------
+   The same tabs in the same place on every page, the current one lit and
+   underlined. Tabs on the left; data age, clock and account on the right.
+   ---------------------------------------------------------------------- */
+.topbar {
+  display: flex; align-items: stretch; flex-wrap: wrap; column-gap: 18px;
+  padding: 0 10px; min-height: 36px;
+  background: var(--panel); border-bottom: 1px solid var(--hairline);
+}
+.topbar .brand {
+  display: flex; align-items: center;
+  font-size: 14px; font-weight: bold; letter-spacing: 2px;
+}
+.topbar nav { display: flex; }
+.tabs { display: flex; align-items: stretch; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.tabs li { display: flex; }
+/* The underline sits on the bar's own bottom rule. */
+.tab {
+  display: flex; align-items: center; gap: 7px; padding: 0 11px;
+  color: var(--text); border-bottom: 2px solid transparent; margin-bottom: -1px;
+  white-space: nowrap;
+}
+.tab:hover { background: #1c2128; text-decoration: none; }
+.tab[aria-current="page"] {
+  color: #fff; background: var(--bg); border-bottom-color: var(--in-call);
+}
+.tab:focus-visible { outline: 2px solid var(--in-call); outline-offset: -2px; }
+/* A badge only when its tab has something to say. Each carries a glyph as
+   well as a colour (nav.js), so colour is never the only channel. */
+.badge {
+  font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 8px;
+  border: 1px solid var(--hairline); color: var(--paused);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.badge.down { color: var(--down); border-color: #6e2b2b; background: #2d1214; }
+.badge.warn { color: var(--warn); border-color: #5c4410; background: #261d08; }
+.badge.live { color: var(--in-call); border-color: #1f4b80; background: #0c1d33; }
+/* The last read failed: the counts are kept, greyed, rather than guessed. */
+.tabs.stale .badge { color: var(--paused); border-color: var(--hairline); background: none; }
+.topbar-status {
+  display: flex; align-items: center; gap: 14px; margin-left: auto;
+  padding: 6px 0;
+}
+.topbar-status .clock { font-variant-numeric: tabular-nums; }
+.topbar-status .sep { width: 1px; align-self: stretch; background: var(--hairline); }
+.topbar-status .who { color: var(--paused); }
+.topbar-status form { display: inline; margin: 0; }
+.topbar button {
+  background: transparent; color: var(--text); border: 1px solid var(--hairline);
+  padding: 2px 10px; font: inherit; cursor: pointer;
+}
+.topbar button:hover { border-color: #6e7681; filter: none; }
+
+/* A page's own controls, in a row under the bar (only pages that have some). */
+.toolbar {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 7px 10px; border-bottom: 1px solid #21262d;
+}
+.toolbar.crumb { color: var(--paused); }
+
+/* The "data as of" stamp (api.js FreshnessTracker) and the lost-contact
+   banner under the header. */
+.freshness { color: var(--paused); font-variant-numeric: tabular-nums; }
+.freshness.stale { color: #000; background: var(--warn); padding: 1px 8px; font-weight: bold; }
+.freshness.dead { color: #fff; background: var(--down); padding: 1px 8px; font-weight: bold; }
+#conn-error { color: var(--down); display: none; padding: 4px 0; }
+
+/* -- calendar -----------------------------------------------------------
+   Time on the vertical axis, one column per class (Schedule) or session
+   (Tutoring). The rules both tabs draw alike; each tab's block colours and
+   extras stay in its template.
+   ---------------------------------------------------------------------- */
+.cal-bar {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin: 10px 0;
+}
+.cal-seg { display: flex; }
+.cal-seg button { margin-left: -1px; }
+.cal-seg button:first-child { margin-left: 0; }
+.cal-seg button.on { background: var(--hairline); color: #fff; border-color: #6e7681; }
+.cal-nav { display: flex; align-items: center; gap: 8px; }
+.cal-when { min-width: 220px; }
+.cal-spacer { flex: 1; }
+.cal-legend { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 11px; }
+.cal-legend span { display: flex; align-items: center; gap: 5px; color: var(--paused); }
+
+/* Full height, so no scrollbar down the side: the page scrolls instead.
+   Only a day too wide for the screen scrolls, sideways. */
+.cal-wrap {
+  overflow-x: auto; overflow-y: hidden; position: relative;
+  border-top: 1px solid #21262d;
+}
+.cal-grid { display: grid; grid-template-rows: 96px auto; min-width: 100%; }
+/* The bottom hour label is centred on the last line and hangs half below
+   it; the padding keeps it inside the grid instead of clipped. */
+.cal-grid { padding-bottom: 8px; }
+.cal-corner {
+  grid-row: 1; grid-column: 1; position: sticky; top: 0; left: 0; z-index: 5;
+  background: var(--panel); border-right: 1px solid #21262d;
+  border-bottom: 1px solid #21262d;
+  display: flex; align-items: flex-end; justify-content: flex-end;
+  padding: 0 6px 4px 0; font-size: 10px; color: var(--paused);
+}
+.cal-head {
+  grid-row: 1; position: sticky; top: 0; z-index: 3;
+  background: var(--panel); border-bottom: 1px solid #21262d;
+  border-right: 1px solid #21262d;
+  padding: 7px 9px; display: flex; flex-direction: column; gap: 4px;
+  overflow: hidden; min-width: 0;
+}
+.cal-head-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; min-width: 0; }
+.cal-head-name {
+  font-size: 13px; color: var(--text); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0;
+}
+
+.cal-gutter {
+  grid-row: 2; grid-column: 1; position: sticky; left: 0; z-index: 2;
+  background: var(--bg); border-right: 1px solid #21262d;
+}
+.cal-hr {
+  position: absolute; right: 6px; transform: translateY(-50%);
+  font-size: 10px; color: var(--paused); font-variant-numeric: tabular-nums;
+}
+.cal-nowtag {
+  position: absolute; right: 0; transform: translateY(-50%);
+  font-size: 10px; color: #fff; background: var(--down);
+  padding: 0 4px; font-variant-numeric: tabular-nums; z-index: 3;
+}
+
+.cal-col {
+  grid-row: 2; position: relative; border-right: 1px solid #21262d;
+  min-width: 0;
+  background-image:
+    repeating-linear-gradient(to bottom, #21262d 0 1px, transparent 1px var(--hourpx)),
+    repeating-linear-gradient(to bottom, transparent 0 calc(var(--hourpx) / 2),
+      #1a1f26 calc(var(--hourpx) / 2) calc(var(--hourpx) / 2 + 1px));
+}
+.cal-past {
+  position: absolute; left: 0; right: 0; top: 0;
+  background: rgba(255,255,255,.022); pointer-events: none;
+}
+.cal-nowline {
+  position: absolute; left: 0; right: 0; height: 0;
+  border-top: 1px solid var(--down); z-index: 4; pointer-events: none;
+}
+
+.cal-blk:hover { filter: brightness(1.35); }
+.cal-blk:focus-visible { outline: 2px solid var(--in-call); outline-offset: -2px; }
+.cal-blk-time {
+  font-size: 10px; color: var(--paused); font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cal-blk.sel { box-shadow: inset 0 0 0 1px var(--in-call); filter: brightness(1.35); }
+
+.cal-drawer {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 330px;
+  background: var(--panel); border-left: 1px solid #21262d;
+  z-index: 20; display: flex; flex-direction: column;
+  transform: translateX(101%); transition: transform .18s ease;
+}
+.cal-drawer.open { transform: translateX(0); }
+@media (prefers-reduced-motion: reduce) { .cal-drawer { transition: none; } }
+.cal-drawer-head {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px;
+  border-bottom: 1px solid #21262d;
+}
+.cal-drawer-head h3 { margin: 0; font-size: 13px; font-weight: normal; flex: 1; }
+.cal-drawer-body { padding: 10px; overflow: auto; flex: 1; }
+.cal-drawer dl {
+  margin: 0 0 12px; display: grid; grid-template-columns: 84px 1fr;
+  gap: 3px 8px; font-size: 12px;
+}
+.cal-drawer dt { color: var(--paused); }
+.cal-drawer h4 {
+  margin: 14px 0 6px; font-size: 10px; color: var(--paused);
+  text-transform: uppercase; letter-spacing: .12em; font-weight: normal;
+}
+.cal-drawer-warn {
+  color: var(--warn); border: 1px solid var(--warn); padding: 6px;
+  font-size: 11px; margin-bottom: 10px;
+}
+.cal-empty { color: var(--paused); padding: 40px 10px; text-align: center; }

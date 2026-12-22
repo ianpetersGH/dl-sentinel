@@ -1,0 +1,186 @@
+{
+  "district_names": {
+    "Applegate": [
+      "Applegate CSD"
+    ],
+    "Brookhaven": [
+      "Brookhaven CSD"
+    ],
+    "Centerville Valley": [
+      "Centerville Valley CSD"
+    ],
+    "Eastlake": [
+      "Eastlake CSD"
+    ],
+    "Glenhaven": [
+      "Glenhaven CSD"
+    ],
+    "Hilltop": [
+      "Hilltop-Lakeshore CSD"
+    ],
+    "Mapleview": [
+      "Mapleview CSD"
+    ],
+    "Northview": [
+      "Northview CSD"
+    ],
+    "Oakview": [
+      "Oakview CSD"
+    ],
+    "Pinewood": [
+      "Pinewood CSD"
+    ],
+    "Riverside": [
+      "Riverside CSD"
+    ],
+    "South Pinehurst": [
+      "South Pinehurst CSD"
+    ],
+    "Southwood": [
+      "Southwood CSD"
+    ],
+    "Westwood": [
+      "Westwood CSD"
+    ],
+    "Zephyr Valley": [
+      "Zephyr Valley CSD"
+    ],
+    "Tech North": [
+      "Woodland Tech Center North"
+    ],
+    "Tech South": [
+      "Woodland Tech Center South",
+      "Tech South - Woodland BOCES"
+    ]
+  },
+  "multi_district_names": {
+    "Woodland BOCES": [
+      "Tech North",
+      "Tech South"
+    ]
+  },
+  "uncovered": [
+    "Hillside",
+    "Lakemont",
+    "Northgate",
+    "Pinecrest",
+    "Summit"
+  ],
+  "tv_listing_expected": {
+    "North County": [
+      "Applegate CSD",
+      "Brookhaven CSD",
+      "Centerville Valley CSD",
+      "Woodland BOCES",
+      "Woodland Tech Center North"
+    ],
+    "South County": [
+      "Eastlake CSD",
+      "Oakview CSD",
+      "Tech South - Woodland BOCES",
+      "Woodland Tech Center South"
+    ],
+    "East County": [
+      "Glenhaven CSD",
+      "Mapleview CSD",
+      "Pinewood CSD",
+      "Westwood CSD"
+    ],
+    "West County": [
+      "Hilltop-Lakeshore CSD",
+      "Northview CSD",
+      "South Pinehurst CSD",
+      "Southwood CSD"
+    ],
+    "Central County": [
+      "Riverside CSD",
+      "Zephyr Valley CSD"
+    ]
+  },
+  "sources": [
+    {
+      "id": "news_north",
+      "url": "https://news.example.org/north.json",
+      "parser": "news_feed",
+      "label": "Valley News North"
+    },
+    {
+      "id": "news_south",
+      "url": "https://news.example.org/south.json",
+      "parser": "news_feed",
+      "label": "Valley News South"
+    },
+    {
+      "id": "news_east",
+      "url": "https://news.example.org/east.json",
+      "parser": "news_feed",
+      "label": "Valley News East"
+    },
+    {
+      "id": "news_west",
+      "url": "https://news.example.org/west.json",
+      "parser": "news_feed",
+      "label": "Valley News West"
+    },
+    {
+      "id": "tv_north_county",
+      "url": "https://tv.example.org/north-county",
+      "parser": "tv_listing",
+      "county": "North County",
+      "label": "Metro TV North County"
+    },
+    {
+      "id": "tv_south_county",
+      "url": "https://tv.example.org/south-county",
+      "parser": "tv_listing",
+      "county": "South County",
+      "label": "Metro TV South County"
+    },
+    {
+      "id": "tv_east_county",
+      "url": "https://tv.example.org/east-county",
+      "parser": "tv_listing",
+      "county": "East County",
+      "label": "Metro TV East County"
+    },
+    {
+      "id": "tv_west_county",
+      "url": "https://tv.example.org/west-county",
+      "parser": "tv_listing",
+      "county": "West County",
+      "label": "Metro TV West County"
+    },
+    {
+      "id": "tv_central_county",
+      "url": "https://tv.example.org/central-county",
+      "parser": "tv_listing",
+      "county": "Central County",
+      "label": "Metro TV Central County"
+    },
+    {
+      "id": "nws",
+      "url": "https://weather.example.org/alerts",
+      "parser": "nws",
+      "kind": "context",
+      "label": "NWS alerts"
+    },
+    {
+      "id": "ps_applegate",
+      "url": "https://www.applegate.example/api/popup-alerts",
+      "parser": "parentsquare",
+      "kind": "confirmation",
+      "cadence": "parentsquare",
+      "label": "Applegate ParentSquare",
+      "district": "Applegate"
+    },
+    {
+      "id": "ps_hilltop",
+      "url": "https://www.hilltop.example/api/popup-alerts",
+      "parser": "parentsquare",
+      "kind": "confirmation",
+      "cadence": "parentsquare",
+      "label": "Hilltop ParentSquare",
+      "district": "Hilltop"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "dl_sentinel": {
+      "type": "stdio",
+      "command": "python3",
+      "args": [
+        "tools/sentinel_mcp.py",
+        "--default-base-url",
+        "http://127.0.0.1:8090"
+      ]
+    }
+  }
+}

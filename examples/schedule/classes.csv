@@ -1,0 +1,2 @@
+key,name,vmr_alias,destination,external_mode,start_time,end_time,days_of_week,start_date,end_date,participants,auto_reconnect,paused,host_view,outside_participant_expected
+astronomy,Astronomy,88001,,,10:00,10:45,"0,2",2026-10-05,2026-12-16,Applegate Studio;Hilltop Studio,no,yes,,no

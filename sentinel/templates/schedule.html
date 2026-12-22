@@ -1,0 +1,610 @@
+{% extends "base.html" %}
+{% set page = "schedule" %}
+{% block title %}DL SENTINEL - Schedule{% endblock %}
+{% block style %}
+<style>
+  main { padding: 10px; display: flex; gap: 20px; flex-wrap: wrap; }
+  .panel { background: var(--panel); padding: 15px; flex: 1 1 400px; }
+  .panel h2 { margin-top: 0; font-size: 14px; color: var(--ok); }
+  table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+  th, td { text-align: left; padding: 6px; border-bottom: 1px solid var(--hairline); }
+  button {
+    background: var(--bg); color: var(--text); border: 1px solid var(--paused);
+    padding: 4px 8px; cursor: pointer; font: inherit;
+  }
+  button:hover { background: var(--hairline); }
+  .btn-danger { color: var(--down); border-color: var(--down); }
+  .btn-danger:hover { background: var(--down); color: #fff; }
+  form { display: grid; gap: 10px; margin-top: 10px; }
+  label { display: flex; flex-direction: column; font-size: 12px; }
+  input, select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--paused);
+    padding: 6px; font: inherit; margin-top: 4px;
+  }
+  .msg { color: var(--warn); margin-top: 5px; }
+  label.inline { flex-direction: row; align-items: center; gap: 6px; margin-top: 8px; }
+  label.inline input { margin-top: 0; }
+  .when-fields { display: none; }
+  .when-fields.on { display: block; }
+  .one-off-tag { color: var(--in-call); }
+  .hint { color: var(--paused); font-size: 11px; margin-top: 4px; }
+  /* A group of fields inside a form spaces like the form itself, so a hint
+     sits the same distance under its field wherever it is. */
+  .field-group { display: grid; gap: 10px; }
+  /* In a 10px grid the gap already separates a hint from its field; pull
+     it up so it reads as that field's hint (4px, the same as anywhere
+     else). Only where the gap exists, or the hint overlaps the control
+     above it. */
+  form > .hint, .field-group > .hint { margin-top: -6px; }
+  /* Likewise the grid gap spaces a checkbox row; its own margin on top of
+     that left the checkbox floating away from the field above. */
+  form label.inline, .field-group > label.inline { margin-top: 0; }
+  /* Auto-reconnect off is invisible until a room drops and nothing
+     happens, so the class list says so up front. */
+  .no-reconnect-tag { color: var(--paused); font-size: 11px; }
+  tr.past td { color: var(--paused); }
+
+  /* -- calendar view -------------------------------------------------
+     Time on the vertical axis, one column per class. The list panels
+     below stay: the list is better over a long date range, the calendar
+     is better for "what does Wednesday look like". The rules the Tutoring
+     tab's calendar shares are in sentinel.css.
+     ------------------------------------------------------------------ */
+  .panel.cal { flex: 1 1 100%; position: relative; overflow: hidden; }
+  .conn-filter {
+    flex: 1 1 100%; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .conn-filter label.inline { margin-top: 0; }
+  .conn-filter .hint { margin-top: 0; }
+  .cal-swatch { width: 9px; height: 9px; border-left: 3px solid; display: inline-block; }
+
+  .cal-banner {
+    display: flex; align-items: center; gap: 10px; padding: 7px 9px;
+    background: rgba(210,153,34,.10); color: var(--warn); font-size: 12px;
+    margin-bottom: 8px;
+  }
+  .cal-banner button { border-color: var(--warn); color: var(--warn); }
+  .cal-banner button:hover { background: var(--warn); color: #000; }
+
+  .cal-head.retired { opacity: .55; }
+  .cal-head-vmr {
+    font-size: 11px; color: var(--paused); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  }
+  .cal-rooms { display: flex; flex-wrap: wrap; gap: 3px; }
+  .cal-room {
+    font-size: 10px; line-height: 1.5; padding: 0 5px;
+    border: 1px solid #21262d; color: var(--paused); white-space: nowrap;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box;
+  }
+  .cal-room.clash { border-color: var(--warn); color: var(--warn); }
+  .cal-room.worst-decile { border-color: var(--warn); color: var(--warn); }
+  /* A chip that opens the room's codec: same look until pointed at. */
+  a.cal-room.codec-link:hover {
+    border-color: var(--in-call); color: var(--in-call); text-decoration: none;
+  }
+
+  .cal-head.is-conflict { box-shadow: inset 0 -2px 0 var(--warn); }
+
+  .cal-blk {
+    position: absolute; left: 3px; right: 3px; overflow: hidden;
+    border: none; border-left: 3px solid var(--paused);
+    background: rgba(72,79,88,.30); padding: 3px 6px; cursor: pointer;
+    color: var(--text); display: flex; flex-direction: column; gap: 1px;
+    font: inherit; font-size: 11px; line-height: 1.3; text-align: left;
+    min-width: 0;
+  }
+  .cal-blk-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cal-blk-state {
+    font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
+    white-space: nowrap; overflow: hidden;
+  }
+  /* Blocks shrink with the period; drop detail rather than clip it. */
+  .cal-blk.tight .cal-blk-state { display: none; }
+  .cal-blk.short { flex-direction: row; align-items: baseline; gap: 6px; padding: 1px 6px; }
+  .cal-blk.short .cal-blk-time, .cal-blk.short .cal-blk-state { display: none; }
+
+  .cal-blk.s-pending   { border-left-color: #afb8c1; background: rgba(175,184,193,.32); }
+  .cal-blk.s-paused    { border-left-color: #484f58; background: rgba(33,38,45,.70); }
+  .cal-blk.s-starting, .cal-blk.s-active { border-left-color: var(--in-call); background: rgba(88,166,255,.16); }
+  .cal-blk.s-degraded  { border-left-color: var(--warn);    background: rgba(210,153,34,.16); }
+  .cal-blk.s-completed { border-left-color: var(--ok);      background: rgba(63,185,80,.13); }
+  .cal-blk.s-failed, .cal-blk.s-missed {
+    border-left-color: var(--down); background: rgba(248,81,73,.16);
+  }
+  .cal-blk.s-cancelled {
+    border-left-color: var(--paused); color: var(--paused);
+    background: repeating-linear-gradient(135deg,
+      rgba(72,79,88,.30) 0 6px, transparent 6px 12px);
+  }
+  .cal-blk.s-pending .cal-blk-state { color: #afb8c1; }
+  .cal-blk.s-paused .cal-blk-state  { color: #6e7681; }
+  .cal-blk.s-starting .cal-blk-state, .cal-blk.s-active .cal-blk-state { color: var(--in-call); }
+  .cal-blk.s-degraded .cal-blk-state  { color: var(--warn); }
+  .cal-blk.s-completed .cal-blk-state { color: var(--ok); }
+  .cal-blk.s-failed .cal-blk-state, .cal-blk.s-missed .cal-blk-state { color: var(--down); }
+  .cal-head.paused { opacity: .75; }
+  .paused-tag { color: var(--warn); font-size: 11px; }
+  /* Status is never colour alone — see the state word above; the stripe is
+     the second channel for a double-booked room. */
+  .cal-blk.has-clash::after {
+    content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 4px;
+    background: repeating-linear-gradient(135deg, var(--warn) 0 3px, transparent 3px 6px);
+  }
+
+  .cal-drawer dd { margin: 0; }
+  .cal-drawer table { margin-top: 0; }
+  .cal-drawer th, .cal-drawer td {
+    padding: 4px 3px; border-bottom: 1px solid #21262d; font-size: 11px;
+  }
+  .cal-drawer th {
+    color: var(--paused); font-size: 10px; text-transform: uppercase;
+    letter-spacing: .08em; font-weight: normal;
+  }
+  .cal-drawer-note { color: var(--paused); font-size: 10px; padding-top: 0; }
+  .cal-actions {
+    display: flex; gap: 6px; flex-wrap: wrap; padding: 10px;
+    border-top: 1px solid #21262d;
+  }
+</style>
+{% endblock %}
+{% block main %}
+  <div class="conn-filter" id="conn-filter" role="group" aria-label="Connection types shown">
+    <label class="inline" title="Every class, whoever schedules and dials it."><input type="checkbox" data-conn="all" checked> Show all</label>
+    <label class="inline" title="Classes between Local rooms, scheduled by our system."><input type="checkbox" data-conn="local" checked> Show Local</label>
+    <label class="inline" title="Classes between Local rooms and a Zoom meeting link."><input type="checkbox" data-conn="zoom" checked> Show Zoom</label>
+    {%- for conn in connection_types %}
+    <label class="inline" title="{{ conn.title }}"><input type="checkbox" data-conn="{{ conn.key }}" checked> Show {{ conn.label }}</label>
+    {%- endfor %}
+    <span class="hint" id="conn-filter-note"></span>
+  </div>
+  <div class="panel cal" id="cal-panel">
+    <h2>Calendar <span style="color: var(--paused); font-weight: normal;">— time down, one column per class</span></h2>
+
+    <div class="cal-bar">
+      <div class="cal-seg" id="cal-views">
+        <button type="button" data-view="day" class="on">Day</button>
+        <button type="button" data-view="week">Week</button>
+        <button type="button" data-view="rooms">Rooms</button>
+      </div>
+      <div class="cal-nav">
+        <button type="button" id="cal-prev" aria-label="Previous">‹</button>
+        <button type="button" id="cal-today">Today</button>
+        <button type="button" id="cal-next" aria-label="Next">›</button>
+        <input type="date" id="cal-date">
+      </div>
+      <span class="cal-when" id="cal-when"></span>
+      <span style="color: var(--paused);" id="cal-count"></span>
+      <div class="cal-spacer"></div>
+      <div class="cal-legend">
+        <span><i class="cal-swatch" style="border-color:#afb8c1;background:rgba(175,184,193,.32)"></i>scheduled</span>
+        <span><i class="cal-swatch" style="border-color:#484f58;background:rgba(33,38,45,.7)"></i>paused</span>
+        <span><i class="cal-swatch" style="border-color:#58a6ff;background:rgba(88,166,255,.16)"></i>on air</span>
+        <span><i class="cal-swatch" style="border-color:#d29922;background:rgba(210,153,34,.16)"></i>degraded</span>
+        <span><i class="cal-swatch" style="border-color:#3fb950;background:rgba(63,185,80,.13)"></i>completed</span>
+        <span><i class="cal-swatch" style="border-color:#f85149;background:rgba(248,81,73,.16)"></i>failed / missed</span>
+      </div>
+    </div>
+
+    <div class="cal-banner" id="cal-banner" style="display:none;">
+      <span id="cal-banner-text"></span>
+      <div class="cal-spacer"></div>
+      <button type="button" id="cal-banner-jump">Show me</button>
+    </div>
+
+    <div class="cal-wrap" id="cal-wrap">
+      <div class="cal-grid" id="cal-grid"></div>
+    </div>
+    <div class="cal-empty" id="cal-empty" style="display:none;"></div>
+
+    <aside class="cal-drawer" id="cal-drawer" aria-label="Class detail">
+      <div class="cal-drawer-head">
+        <h3 id="cal-d-name">—</h3>
+        <button type="button" id="cal-d-close" aria-label="Close detail">✕</button>
+      </div>
+      <div class="cal-drawer-body" id="cal-d-body"></div>
+      <div class="cal-actions" id="cal-d-actions"></div>
+    </aside>
+  </div>
+
+  <div class="panel">
+    <h2>VMRs <span style="color: var(--paused); font-weight: normal;">— the rooms classes meet in</span></h2>
+    <p class="hint" style="margin-top:8px;">
+      A VMR is created on the Pexip Management Node the next time the
+      scheduler runs, which is within a minute of saving. Until then it
+      reads <em>pending</em>; if Pexip refuses it, the reason shows here
+      instead of the class quietly having nowhere to dial.
+    </p>
+    <table>
+      <thead>
+        <tr><th>Alias</th><th>Name</th><th>PIN</th><th>State</th>
+            <th>Classes</th><th>Actions</th></tr>
+      </thead>
+      <tbody id="vmr-rows"></tbody>
+    </table>
+
+    <h2 style="margin-top: 30px;" id="v-form-title">Add / Edit VMR</h2>
+    <form id="vmr-form">
+      <input type="hidden" id="v-id">
+      <label>Name <input type="text" id="v-name" required
+             placeholder="Spanish II — Hillcrest/Riverbend (2026-27)"></label>
+      <div class="hint">What you will see in the Pexip console. The alias is
+        what rooms dial.</div>
+      <label>Alias (numeric) <input type="text" id="v-alias" required
+             pattern="\d+" inputmode="numeric"></label>
+      <div class="hint" id="v-alias-hint">Pre-filled with the next free
+        number. Cannot be changed later — classes already on the calendar
+        dial it.</div>
+      <label>Host PIN (optional) <input type="text" id="v-pin"
+             pattern="\d{4,20}" inputmode="numeric" autocomplete="off"></label>
+      <div class="hint">Leave blank for a PIN-less room, which is how every
+        class VMR has worked so far. A PIN has to be typed on the codec
+        remote by whoever joins, so set one only where it is worth that.</div>
+      <label>Host Layout
+        <select id="v-layout"></select>
+      </label>
+      <label>Guest Layout
+        <select id="v-guest-layout"></select>
+      </label>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <button type="submit" style="background: var(--ok); color: #000; border:none; padding:8px;">Save VMR</button>
+        <button type="button" id="v-cancel-edit" style="display:none;">Cancel edit</button>
+      </div>
+      <div id="v-msg" class="msg"></div>
+    </form>
+  </div>
+
+  <!-- External rooms use Zoom or another SIP service, beside Pexip VMRs. -->
+  <div class="panel">
+    <h2>External rooms <span style="color: var(--paused); font-weight: normal;">(Zoom and other SIP bridges)</span></h2>
+    <p class="hint" style="margin-top:8px;">
+      A professor's Zoom meeting or a partner's SIP bridge, saved under a
+      name so <em>College SOC 150A</em> is something you pick rather than a
+      string you retype. Nothing is created on Pexip for one of these.
+      Meetings in our own Zoom account are external rooms too. Use the
+      reviewed migration controls below to switch a class and retain its
+      previous destination for rollback.
+    </p>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Dials</th><th>Classes</th><th>Actions</th></tr>
+      </thead>
+      <tbody id="ext-rows"></tbody>
+    </table>
+
+    <h2 style="margin-top: 30px;">Add an external room</h2>
+    <form id="ext-form">
+      <label>Paste the address they sent
+        <input type="text" id="x-paste" autocomplete="off"
+               placeholder="12345678901.4321..987654@zoomcrc.com"></label>
+      <div class="hint">The whole string out of their mail — a leading
+        <code>sip:</code>, a port and stray spaces are all fine. Check it,
+        then look at the parts before saving: a passcode typed where the
+        host key goes still makes a real address, one that simply never
+        connects.</div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <button type="button" id="x-check">Check the address</button>
+      </div>
+      <div id="x-parts" class="field-group" style="display:none;">
+        <div style="display:flex; gap:10px;">
+          <label style="flex:1">Meeting ID <input type="text" id="x-meeting"
+                 inputmode="numeric" autocomplete="off"></label>
+          <label style="flex:1">Passcode <input type="text" id="x-pass"
+                 inputmode="numeric" autocomplete="off"></label>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <label style="flex:1">Host key <input type="text" id="x-hostkey"
+                 inputmode="numeric" autocomplete="off"></label>
+          <label style="flex:1">Domain <input type="text" id="x-domain"
+                 autocomplete="off"></label>
+        </div>
+        <div class="hint" id="x-dials"></div>
+      </div>
+      <label>Name <input type="text" id="x-name" required
+             placeholder="College SOC 150A"></label>
+      <div class="hint">What this room is called on the class form, in the
+        CSV import and in Connect Now. It has to be unique.</div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <button type="submit" style="background: var(--ok); color: #000; border:none; padding:8px;">Save room</button>
+        <button type="button" id="x-cancel">Clear</button>
+      </div>
+      <div id="x-msg" class="msg"></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Classes <span style="color: var(--paused); font-weight: normal;">— recurring &amp; one-off</span></h2>
+    <label class="inline"><input type="checkbox" id="s-show-past"> show finished classes
+      <span id="s-past-count" style="color: var(--paused);"></span></label>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Destination</th><th>Time</th><th>When</th><th>Actions</th></tr>
+      </thead>
+      <tbody id="series-rows"></tbody>
+    </table>
+
+    <h2 style="margin-top: 30px;" id="s-form-title">Add / Edit Class</h2>
+    <form id="series-form">
+      <input type="hidden" id="s-id">
+      <label>Repeats
+        <select id="s-kind">
+          <option value="recurring">Every week (a series)</option>
+          <option value="one_off">Once (a single class)</option>
+        </select>
+      </label>
+      <label>Name <input type="text" id="s-name" required></label>
+      <!-- Destination toggle: a VMR of ours or a registered external
+           room, never both. -->
+      <label>Meets on
+        <select id="s-dest-kind">
+          <option value="vmr">A VMR of ours</option>
+          <option value="external">An external room</option>
+        </select>
+      </label>
+      <div id="s-dest-vmr" class="field-group">
+        <label>VMR
+          <select id="s-vmr-pick"></select>
+        </label>
+        <div class="hint">Pick a room from the VMRs panel above, or type an
+          alias directly for one that already exists on Pexip.</div>
+        <label id="s-vmr-custom" style="display:none;">Alias (numeric)
+          <input type="text" id="s-vmr" pattern="\d+.*"></label>
+      </div>
+      <div id="s-dest-external" class="field-group" style="display:none;">
+        <label>External room
+          <select id="s-ext-pick"></select>
+        </label>
+        <div class="hint">Rooms come from the External rooms panel. Two
+          classes on one of them at overlapping times is blocked, exactly
+          as it is for a VMR alias.</div>
+        <label class="inline">
+          <input type="checkbox" id="s-ext-bridged">
+          Bridge through a VMR
+        </label>
+        <div class="hint">Off is the normal case: every room dials the
+          bridge itself. Codec call status and media quality remain available;
+          Zoom join evidence depends on account access. Rooms are still retried
+          at the bell, re-dialled if they drop, and hung up at the end. Turn
+          this on when the class needs Pexip to dial the bridge and provide
+          its participant evidence and dial-out fallback.</div>
+      </div>
+      <div id="s-layout-wrap" class="field-group">
+        <label>VMR Layout
+          <select id="s-layout"></select>
+        </label>
+        <div class="hint">Applied when the room is first created on Pexip.
+          Changing it later does not reshape a VMR that already exists — that
+          one still has to be changed in the Management Node.</div>
+      </div>
+      <div style="display: flex; gap: 10px;">
+        <label style="flex:1">Start Time <input type="time" id="s-start" required></label>
+        <label style="flex:1">End Time <input type="time" id="s-end" required></label>
+      </div>
+      <div class="when-fields" data-kind="one_off">
+        <label>Date <input type="date" id="s-date-one"></label>
+      </div>
+      <div class="when-fields" data-kind="recurring">
+        <div style="display: flex; gap: 10px;">
+          <label style="flex:1">Start Date <input type="date" id="s-date-start"></label>
+          <label style="flex:1">End Date <input type="date" id="s-date-end"></label>
+        </div>
+        <label style="margin-top: 10px;">Days of Week (Mon=0, Sun=6)
+          <select id="s-days" multiple style="height: 60px;">
+            <option value="0">Monday</option>
+            <option value="1">Tuesday</option>
+            <option value="2">Wednesday</option>
+            <option value="3">Thursday</option>
+            <option value="4">Friday</option>
+            <option value="5">Saturday</option>
+            <option value="6">Sunday</option>
+          </select>
+        </label>
+      </div>
+      <label>Participants (Select multiple)
+        <select id="s-participants" multiple style="height: 100px;" required></select>
+      </label>
+      <label class="inline">
+        <input type="checkbox" id="s-outside-participant">
+        An outside participant is expected
+      </label>
+      <div class="hint">Count a real far end when a district closes. Leave this off
+        for a Zoom meeting containing only our own rooms.</div>
+      <label class="inline">
+        <input type="checkbox" id="s-auto-reconnect" checked>
+        Auto-reconnect dropped rooms
+      </label>
+      <div class="hint">On by default. Turn it off for a class that is
+        allowed to end early — a room that hangs up mid-class is then left
+        out instead of being re-dialled. Rooms that never joined at the
+        start are still retried either way, and you can always re-dial a
+        room by hand from the class board.</div>
+      <label class="inline">
+        <input type="checkbox" id="s-paused">
+        Paused (on hold / run by another system)
+      </label>
+      <div class="hint">While paused, this class remains visible on the
+        schedule but Sentinel will not initiate dial-out or automated
+        actions for it.</div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <button type="submit" style="background: var(--ok); color: #000; border:none; padding:8px;">Save</button>
+        <button type="button" id="s-cancel-edit" style="display:none;">Cancel edit</button>
+      </div>
+      <div id="s-msg" class="msg"></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2>Classes <span style="color: var(--paused); font-weight: normal;">— scheduled &amp; call log</span></h2>
+    <div style="display:flex; gap:10px; align-items:flex-end;">
+      <label style="flex:1">From <input type="date" id="o-from"></label>
+      <label style="flex:1">To <input type="date" id="o-to"></label>
+      <button id="o-reload" style="margin-bottom:1px;">Show</button>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Date</th><th>Class</th><th>Time</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody id="occ-rows"></tbody>
+    </table>
+    <pre id="occ-detail" style="white-space: pre-wrap; color: var(--paused); margin-top: 10px;"></pre>
+  </div>
+
+  <div class="panel">
+    <h2>No-School Days (Snow Days / Holidays)</h2>
+    <!-- #535: read-only. The watcher only reports; closing a district
+         stays the form below. -->
+    <div id="closings-shadow" style="margin-bottom: 20px;">
+      <h3 style="margin: 0 0 4px;">Closings watcher (shadow) <span style="color: var(--paused); font-weight: normal;">— what it would do; nothing is changed</span></h3>
+      <div id="closings-health" class="msg"></div>
+      <table>
+        <thead>
+          <tr><th>Date</th><th>District</th><th>Would</th><th>Decided</th><th>Impact</th></tr>
+        </thead>
+        <tbody id="closings-rows"></tbody>
+      </table>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Date</th><th>District</th><th>Until</th><th>Reason</th><th>Action</th></tr>
+      </thead>
+      <tbody id="exc-rows"></tbody>
+    </table>
+
+    <!-- One district can close while the others stay open; "All" calls
+         off every class. -->
+    <h2 style="margin-top: 30px;">Add a No-School Day</h2>
+    <form id="exc-form">
+      <label>District
+        <select id="e-district">
+          <option value="All">All</option>
+        </select>
+      </label>
+      <div class="hint">One district closes only its own rooms. A class left
+        with fewer than two sites is cancelled; the rest run without that
+        district. A genuine outside participant counts as a site only when
+        the class is marked as expecting one.</div>
+      <label>Date <input type="date" id="e-date" required></label>
+      <label>Delayed until <input type="time" id="e-until"></label>
+      <div class="hint">Blank closes the district all day. For a delayed
+        opening enter the time school starts (a 2-hour delay is 10:00):
+        classes starting before it run without the district, and classes
+        starting at or after it run as scheduled. Needs a district.</div>
+      <label>Reason
+        <select id="e-reason">
+          <option>Snow day</option>
+          <option>Delayed opening</option>
+          <option>Holiday</option>
+          <option>Other</option>
+        </select>
+      </label>
+      <button type="submit">Confirm</button>
+      <div id="e-msg" class="msg"></div>
+    </form>
+  </div>
+
+  <!-- One panel for both ways a term comes in: the toggle swaps the
+       explanation and the source-specific extras, and sends Validate and
+       Commit to that source's endpoints. The file picker, buttons and
+       message are shared. -->
+  <div class="panel">
+    <h2>Import a Term</h2>
+    <div class="cal-seg" id="imp-source" role="group" aria-label="Import from">
+      <button type="button" data-source="junction" aria-pressed="true" class="on">DL Junction export</button>
+      <button type="button" data-source="csv" aria-pressed="false">Spreadsheet (CSV template)</button>
+    </div>
+    <p class="msg" data-for="junction" style="color: var(--paused);">
+      Upload the course-database export as-is. Days come from the course name
+      where it has them (<code>M/W</code>, <code>T/TH</code>) and default to
+      M–F otherwise, and a VMR is allocated per course — check both in the
+      dry-run before committing. Re-importing a term updates the classes it
+      already created rather than duplicating them.
+    </p>
+    <p class="msg" data-for="csv" style="color: var(--paused); display: none;">
+      A hand-filled spreadsheet, for a term that is not in DL Junction.
+      <a href="/api/schedule/import/template">Download the template</a>
+      for the column headers and the exact room names to use.
+    </p>
+    <label>File <input type="file" id="imp-file" accept=".csv"></label>
+    <label class="inline" data-for="junction"><input type="checkbox" id="j-hide-proposed"> Hide proposed times</label>
+    <div style="display:flex; gap:10px; margin-top:10px;">
+      <button type="button" id="imp-validate">Validate (dry-run)</button>
+      <button type="button" id="imp-commit" disabled>Commit import</button>
+    </div>
+    <div id="imp-msg" class="msg"></div>
+
+    <div id="j-sites" style="display:none; margin-top:14px;">
+      <h3>Sites with no codec</h3>
+      <p class="msg">
+        These are named in the export but are not one of our rooms — the
+        college sites, usually. Give each a SIP URI, a Zoom meeting ID, or the
+        name of one of our rooms. Answers are saved for next term.
+      </p>
+      <table><tbody id="j-site-rows"></tbody></table>
+    </div>
+
+    <table id="i-results" style="display:none;">
+      <thead>
+        <tr><th>Row</th><th>Status</th><th>Name</th><th>Detail</th></tr>
+      </thead>
+      <tbody id="i-rows"></tbody>
+    </table>
+    <table id="j-results" style="display:none;">
+      <thead>
+        <tr><th>Row</th><th>Status</th><th>Course</th><th>Time status</th>
+            <th>When</th><th>VMR</th><th>Sites</th><th>Detail</th></tr>
+      </thead>
+      <tbody id="j-rows"></tbody>
+    </table>
+  </div>
+  <details class="panel" id="zm-panel">
+    <summary>Move a class to Zoom</summary>
+    <p>Review a meeting and destination before switching. Rollback restores the
+      prior class schedule and keeps call history. Meetings are retained for
+      operator cleanup after rollback.</p>
+    <form id="zm-form">
+      <label>Class <select id="zm-series" required></select></label>
+      <label>Meeting <select id="zm-mode">
+        <option value="reuse">Use an existing recurring meeting</option>
+        <option value="create">Create a recurring meeting</option>
+      </select></label>
+      <label id="zm-existing">Meeting ID <input id="zm-meeting" type="text"></label>
+      <div id="zm-new" hidden>
+        <label>Licensed host email <input id="zm-host" type="email"></label>
+        <label>Meeting topic <input id="zm-topic" type="text" maxlength="200"></label>
+      </div>
+      <label>Destination name <input id="zm-name" type="text" maxlength="120"
+        placeholder="Defaults to the class name + Zoom"></label>
+      <label class="inline"><input id="zm-outside" type="checkbox"> An outside participant is expected</label>
+      <label class="inline"><input id="zm-sites-ready" type="checkbox"> Any outside sites currently dialled by Pexip are ready to join Zoom</label>
+      <button type="submit" id="zm-prepare">Review migration</button>
+    </form>
+    <div id="zm-message" class="msg" role="status"></div>
+    <pre id="zm-review" style="white-space:pre-wrap;overflow-wrap:anywhere;"></pre>
+    <label class="inline"><input id="zm-ack" type="checkbox"> I have reviewed every warning shown above</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button id="zm-apply" type="button" disabled>Switch class</button>
+      <button id="zm-refresh" type="button" disabled>Refresh migration plan</button>
+      <button id="zm-rollback-plan" type="button" disabled>Review rollback</button>
+      <button id="zm-rollback" type="button" disabled>Restore prior schedule</button>
+      <button id="zm-abandon" type="button" disabled>Abandon migration</button>
+    </div>
+    <details style="margin-top:16px;">
+      <summary>Recover an interrupted migration</summary>
+      <button id="zm-find" type="button">Find saved migrations</button>
+      <label>Saved migration <select id="zm-saved"></select></label>
+      <button id="zm-load-saved" type="button" disabled>Read selected migration</button>
+      <button id="zm-older" type="button" disabled>Load older migrations</button>
+      <label>Migration reference <input id="zm-token" type="text" autocomplete="off"></label>
+      <button id="zm-status" type="button">Read saved progress</button>
+      <label>Recovered meeting ID <input id="zm-recovered" type="text"></label>
+      <button id="zm-reconcile" type="button" disabled>Use recovered meeting</button>
+      <button id="zm-no-meeting" type="button" disabled>Confirm no meeting was created</button>
+      <p>Check the host's Zoom account before either recovery action. An uncertain
+        create is never automatically repeated.</p>
+    </details>
+  </details>
+{% endblock %}
+{% block scripts %}
+<script type="module" src="/static/js/pages/schedule/main.js"></script>
+{% endblock %}

@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% set page = "reports" %}
+{% block title %}DL SENTINEL - Reports{% endblock %}
+{% block style %}
+<style>
+
+  .controls {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px; background: var(--panel); margin: 10px; border-radius: 4px;
+  }
+  .controls label { display: flex; flex-direction: column; font-size: 11px;
+                    color: var(--paused); gap: 3px; }
+  input, select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--paused);
+    padding: 5px 6px; font: inherit;
+  }
+  button {
+    background: var(--bg); color: var(--text); border: 1px solid var(--paused);
+    padding: 5px 10px; cursor: pointer; font: inherit;
+  }
+  button:hover { background: var(--hairline); }
+  #range-msg { color: var(--down); }
+
+  main { padding: 0 10px 30px; display: flex; flex-direction: column; gap: 16px; }
+  section.report { background: var(--panel); padding: 14px; border-radius: 4px; }
+  section.report h2 {
+    margin: 0 0 4px; font-size: 14px; color: var(--ok); display: flex;
+    align-items: baseline; gap: 10px; flex-wrap: wrap;
+  }
+  section.report .subtitle { color: var(--paused); font-weight: normal; font-size: 12px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 18px; margin: 8px 0 12px; }
+  .stat { display: flex; flex-direction: column; gap: 2px; }
+  .stat-label { color: var(--paused); font-size: 11px; text-transform: uppercase;
+               letter-spacing: 0.5px; }
+  .stat-value { font-size: 15px; }
+  .rate-bar { display: block; margin-top: 3px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 6px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #21262d;
+          white-space: nowrap; }
+  th { color: var(--paused); font-weight: normal; font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.5px; }
+  .table-wrap { overflow-x: auto; }
+  td.drop-count-note { white-space: normal; min-width: 16em; max-width: 28em; }
+  .empty { color: var(--paused); padding: 10px 0; }
+  .csv-link { font-size: 11px; margin-left: auto; }
+  .no-data { color: var(--paused); font-style: italic; padding: 10px 0; }
+  #load-msg { color: var(--warn); padding: 0 10px; }
+
+  @media print {
+    header, .controls, .csv-link, #load-msg { display: none !important; }
+    body { background: #fff; color: #000; }
+    section.report {
+      background: none; border: 1px solid #ccc; break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    a { color: #000; }
+  }
+</style>
+{% endblock %}
+{% block before_main %}
+<div class="controls">
+  <label>Range
+    <select id="preset">
+      <option value="this_week">This week</option>
+      <option value="last_week">Last week</option>
+      <option value="this_month">This month</option>
+      <option value="last_month">Last month</option>
+      <option value="last_90">Last 90 days</option>
+      <option value="custom" selected>Custom</option>
+    </select>
+  </label>
+  <label>From <input id="from" type="date"></label>
+  <label>To <input id="to" type="date"></label>
+  <label>Scope
+    <select id="scope-kind">
+      <option value="all">All</option>
+      <option value="school">School</option>
+      <option value="room">Room</option>
+      <option value="series">Series</option>
+    </select>
+  </label>
+  <label id="scope-value-label">Value
+    <select id="scope-value" disabled></select>
+  </label>
+  <label>Group by (class delivery)
+    <select id="group">
+      <option value="day" selected>Day</option>
+      <option value="week">Week</option>
+      <option value="month">Month</option>
+      <option value="school">School</option>
+      <option value="series">Series</option>
+    </select>
+  </label>
+  <button id="run">Run</button>
+  <button id="print-btn">Print</button>
+  <span id="range-msg"></span>
+</div>
+<span id="load-msg"></span>
+{% endblock %}
+{% block main_attrs %} id="reports"{% endblock %}
+{% block scripts %}
+<script type="module">
+import { start } from "/static/js/pages/reports.js";
+start();
+</script>
+{% endblock %}

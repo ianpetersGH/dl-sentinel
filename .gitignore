@@ -1,0 +1,57 @@
+.DS_Store
+__pycache__/
+*.pyc
+sentinel_history.db
+backups/
+# Generated weekly/monthly digests (in-app alerting spec §6) — pulled off
+# the filesystem like backups, never repo history.
+reports/
+# Timestamped config backups written by tools before they rewrite it
+# (auto_answer_survey). Safety nets for the operator, not repo history.
+sentinel_config.json.bak_*
+# Windows packaging build output and download cache (rebuild with
+# tools/package_windows.py) — kept out of git as 12 MB build artifacts,
+# not for secrecy.
+dist/
+tools/.cache/
+watchdog_state.json
+_tmp_test_sentinel.py
+# Local virtualenv and machine-local agent config/worktrees — per-checkout,
+# never shared.
+.venv/
+.claude/
+# `pip install -e .` and `pip wheel .` build artefacts.
+/build/
+*.egg-info/
+# SQLite write-ahead sidecars for sentinel_history.db; present whenever the
+# service has the DB open.
+sentinel_history.db-*
+
+# Test tooling scratch
+.coverage
+.pytest_cache/
+
+# Written into the package by tools/package_windows.py, never into the repo.
+# A checkout must keep reporting itself as a checkout.
+sentinel/build_info.json
+
+# Private design history and field records; excluded from repository and packages.
+/docs/archive/
+
+# Private operator inputs and local outputs
+/sentinel_config.json
+/sentinel_config.json.*
+/schedule/
+/codec_configs/
+/closings.local.json
+/.mcp.json
+.env
+.env.*
+*.db
+*.db-*
+*.sqlite*
+*.log
+*.pem
+*.key
+*.pfx
+*.zip

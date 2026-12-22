@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% set page = "dashboard" %}
+{% block style %}
+<style>
+  /* The page's own links keep the browser's look; the tabs keep theirs. */
+  main a { color: revert; text-decoration: revert; }
+  /* Muted at zero, coloured when there is something to count. */
+  #summary { color: var(--text); font-variant-numeric: tabular-nums; }
+  #summary .zero { color: var(--paused); }
+  #summary .in-call { color: var(--in-call); }
+  #summary .warn { color: var(--warn); }
+  #summary .down { color: var(--down); font-weight: bold; }
+  input#filter {
+    background: var(--panel); color: var(--text); border: 1px solid var(--hairline);
+    padding: 4px 8px; width: 200px; min-width: 120px; flex: 0 1 200px; outline: none;
+  }
+  input#filter:focus { border-color: var(--in-call); }
+  button {
+    background: var(--panel); color: var(--text); border: none;
+    padding: 5px 10px; cursor: pointer; font: inherit;
+  }
+  button:hover { filter: brightness(1.3); }
+  main { padding: 8px 10px 10px; }
+  .split { display: flex; gap: 10px; align-items: flex-start; }
+  #list-pane { flex: 1 1 auto; min-width: 0; }
+  table { border-collapse: collapse; width: 100%; }
+  th {
+    text-align: left; background: var(--panel); padding: 4px 8px;
+    font-weight: bold; font-size: 12px; position: sticky; top: 0;
+  }
+  th[data-sort] { cursor: pointer; user-select: none; }
+  th[data-sort]:hover { filter: brightness(1.3); }
+  th .sort-arrow { color: var(--in-call); margin-left: 3px; }
+  td { padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  tr.device { cursor: pointer; }
+  tr.device:hover { background: var(--panel); }
+  td.num { text-align: right; }
+  .st-OK { color: var(--ok); }
+  .st-IN_CALL { color: var(--in-call); }
+  .st-WARN { color: var(--warn); }
+  .st-DOWN { color: var(--down); }
+  .st-PAUSED { color: var(--paused); }
+  td.ip a { color: inherit; text-decoration: none; }
+  td.ip a:hover { text-decoration: underline; }
+  /* Row-level pause/resume: quiet until the row is hovered, so the
+     board stays a wall display but the control is where the state is. */
+  button.monitor-toggle {
+    background: none; padding: 0 4px; margin-left: 4px; font-size: 11px;
+    color: var(--paused); visibility: hidden;
+  }
+  tr.device:hover button.monitor-toggle, tr.st-PAUSED button.monitor-toggle {
+    visibility: visible;
+  }
+  button.monitor-toggle:hover { color: var(--text); filter: none; }
+  #detail-pane {
+    flex: 0 0 380px; background: var(--panel); padding: 10px;
+    display: none; max-height: 80vh; overflow-y: auto;
+  }
+  #detail-pane pre { white-space: pre-wrap; margin: 6px 0; font: inherit; }
+  #detail-pane h2 { font-size: 13px; margin: 0 0 6px; }
+  #log-pane {
+    background: var(--panel); margin-top: 10px; padding: 8px;
+    height: 130px; overflow-y: auto; white-space: pre; font-size: 12px;
+  }
+  /* Alerts panel: a strip above
+     the grid, one card per room plus a column for alerts about no room.
+     Collapsed shows one row of cards; expanding shows them all and the last
+     24h resolved. Hidden entirely when nothing is active — the panel
+     appearing IS the signal. */
+  #alerts-panel {
+    background: var(--panel); margin-bottom: 10px; border-radius: 6px;
+    border-left: 3px solid var(--down); display: none;
+  }
+  #alerts-panel.has-alerts { display: block; }
+  #alerts-panel.worst-warning { border-left-color: var(--warn); }
+  #alerts-head {
+    display: flex; align-items: center; gap: 12px; padding: 6px 10px;
+    cursor: pointer; user-select: none; flex-wrap: wrap;
+  }
+  #alerts-head:hover { background: #1c2129; }
+  #alerts-title { font-size: 11px; letter-spacing: 1px; color: var(--paused); }
+  #alerts-counts { font-size: 13px; }
+  #alerts-counts .c-critical { color: var(--down); }
+  #alerts-counts .c-warning { color: var(--warn); }
+  #alerts-more { margin-left: auto; font-size: 12px; color: var(--paused); }
+  #alerts-chevron { color: var(--paused); font-size: 11px; }
+  /* Ack buttons are always visible and full-size, so they are not missed. */
+  .ack-btn {
+    height: 34px; padding: 0 14px; border-radius: 6px; font-weight: bold;
+    background: #21262d; color: var(--text); border: 1px solid var(--hairline);
+    flex: none;
+  }
+  .ack-btn:hover:not(:disabled) { background: #238636; border-color: var(--ok); color: #fff; }
+  .ack-btn.primary { background: #238636; border-color: #2ea043; color: #fff; }
+  .ack-btn.primary:hover:not(:disabled) { background: #2ea043; }
+  .ack-btn:disabled { opacity: .5; cursor: default; }
+  #alerts-body {
+    display: flex; gap: 10px; padding: 0 10px 10px; align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  #alerts-rooms {
+    flex: 1 1 600px; display: grid; gap: 10px; align-content: start;
+    /* 400px fits a long room name (about 35 characters) with its IP
+       beside it. CARD_MIN_W below. */
+    grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  }
+  #alerts-others {
+    flex: 0 1 330px; min-width: 260px; display: flex; flex-direction: column;
+    gap: 10px;
+  }
+  #alerts-others:empty { display: none; }
+  .col-label { font-size: 11px; letter-spacing: 1px; color: var(--paused); }
+  .alert-card {
+    background: var(--bg); border: 1px solid var(--hairline); border-radius: 8px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    min-width: 0;
+  }
+  .alert-card.critical { border-color: #6e2b2b; }
+  .alert-card.still-failing { background: none; border: 1px dashed var(--warn); }
+  .alert-card .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .alert-card .dot {
+    width: 10px; height: 10px; border-radius: 50%; flex: none;
+    background: var(--paused);
+  }
+  .alert-card.critical .dot { background: var(--down); }
+  .alert-card.warning .dot { background: var(--warn); }
+  .alert-card.still-failing .dot { background: none; border: 2px solid var(--warn); box-sizing: border-box; }
+  .alert-card .name {
+    font-size: 14px; font-weight: bold; color: #e6edf3; flex: 1; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .alert-card .ip { font-size: 11px; color: var(--paused); flex: none; }
+  /* A room in a call twice, or in another call too. */
+  .alert-card .stacked-badge {
+    flex: none; padding: 0 6px; border: 1px solid currentColor;
+    border-radius: 10px; font-size: 11px; cursor: help; white-space: nowrap;
+  }
+  .stacked-badge.critical { color: var(--down); }
+  .stacked-badge.warning { color: var(--warn); }
+  .stacked-badge.info { color: var(--in-call); }
+  .alert-card .when { font-size: 11px; color: var(--paused); margin-left: auto; flex: none; }
+  .alert-line {
+    display: flex; gap: 8px; font-size: 12px; line-height: 1.4; min-width: 0;
+  }
+  .alert-line .t { color: var(--paused); flex: none; min-width: 88px; font-variant-numeric: tabular-nums; }
+  .alert-line .title { font-weight: bold; flex: none; }
+  .alert-line.critical .title { color: var(--down); }
+  .alert-line.warning .title { color: var(--warn); }
+  .alert-line .m { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .alert-card .msg { font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+  .alert-card .other-title { font-size: 13px; font-weight: bold; color: var(--warn); }
+  .alert-card.critical .other-title { color: var(--down); }
+  .alert-card .still { font-size: 12px; line-height: 1.4; color: var(--warn); }
+  .alert-card .foot { display: flex; align-items: center; gap: 8px; }
+  .alert-card .foot a { font-size: 12px; color: var(--in-call); }
+  .alert-card .foot .ack-btn { margin-left: auto; }
+  #alerts-resolved { display: none; padding: 0 10px 8px; }
+  #alerts-panel.expanded #alerts-resolved { display: block; }
+  .alert-row {
+    display: flex; align-items: baseline; gap: 8px; padding: 3px 0;
+    white-space: nowrap; overflow: hidden; opacity: 0.55; font-size: 12px;
+  }
+  .alert-row .ts { flex: none; color: var(--paused); font-variant-numeric: tabular-nums; }
+  .alert-row .title { flex: none; font-weight: bold; }
+  .alert-row .msg { overflow: hidden; text-overflow: ellipsis; }
+  .alert-row .note { color: var(--paused); }
+  #sweep-pane {
+    background: var(--panel); margin-top: 10px; padding: 8px;
+    display: none; white-space: pre-wrap;
+  }
+  #connect-pane { background: var(--panel); margin-top: 10px; padding: 8px; }
+  #connect-pane summary { cursor: pointer; color: var(--in-call); }
+  #connect-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+  #connect-form select, #connect-form input {
+    background: var(--bg); color: var(--text); border: 1px solid var(--paused);
+    padding: 4px 6px; font: inherit;
+  }
+  #connect-form select#connect-devices { min-width: 220px; min-height: 90px; }
+  #connect-form .dest-fields { display: none; gap: 8px; }
+  #connect-form .dest-fields.on { display: inline-flex; }
+  #connect-msg { color: var(--warn); }
+  #connect-msg.ok { color: var(--ok); }
+  #connect-preview { color: var(--paused); font-size: 12px; margin-top: 6px; }
+  #connect-preview.bad { color: var(--warn); }
+  .session {
+    background: var(--panel); margin-top: 8px; padding: 8px;
+    border-left: 3px solid var(--paused);
+  }
+  .session.active { border-left-color: var(--ok); }
+  .session.partial { border-left-color: var(--warn); }
+  .session.failed { border-left-color: var(--down); }
+  .session.connecting { border-left-color: var(--in-call); }
+  .session .legs { margin: 4px 0 0 12px; }
+  .section-label { color: var(--paused); font-size: 11px; margin: 10px 0 2px; }
+  /* Which build is serving this page; rendered server-side, not polled. */
+  #build {
+    color: var(--paused); font-size: 11px; cursor: help;
+    border: 1px solid var(--hairline); padding: 1px 6px; border-radius: 3px;
+    max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* The build chip's slot takes the toolbar's spare width and is the one
+     thing that gives way on a narrow screen (an ellipsis; the chip's title
+     carries the whole stamp), so the filter stays on the row. */
+  .build-slot { flex: 1 1 0; min-width: 0; display: flex; }
+  #summary, #dial-direction { flex: none; white-space: nowrap; }
+  /* A checkout is a developer's machine, not the deployed package. Marked
+     so the two can never be read for each other. */
+  #build.checkout { border-color: var(--in-call); color: var(--in-call); }
+  #build.unknown { border-color: var(--warn); color: var(--warn); }
+  /* Who dials the rooms at the bell; polled, as API/MCP can change it. */
+  #dial-direction {
+    color: var(--paused); font-size: 11px; cursor: help;
+    border: 1px solid var(--hairline); padding: 1px 6px; border-radius: 3px;
+  }
+  #dial-direction.override { border-color: var(--warn); color: var(--warn); }
+</style>
+{% endblock %}
+{% block toolbar %}
+<div class="toolbar">
+  <span id="summary">loading…</span>
+  <span id="dial-direction" hidden></span>
+  <span class="build-slot"><span id="build" class="{{ build.source }}"
+        title="{% if build.source == 'package' %}Packaged build{% elif build.source == 'checkout' %}Running from a source checkout, not a packaged install{% else %}This build carries no packaging stamp{% endif %}&#10;version {{ build.version }}&#10;commit {{ build.commit or 'unknown' }}{% if build.dirty %} (uncommitted changes){% endif %}{% if build.built_at %}&#10;built {{ build.built_at }}{% endif %}&#10;&#10;After an upgrade this line should change. If it has not, the new files are not the ones running.">{{ build.label }}</span></span>
+  <button id="sweep-btn">Morning Sweep</button>
+  <input id="filter" type="text" placeholder="filter devices…" aria-label="Filter devices">
+</div>
+{% endblock %}
+{% block conn_error %}{% endblock %}
+{% block main %}
+  <div id="conn-error" role="alert"></div>
+  <div id="alerts-panel">
+    <div id="alerts-head" title="Click to expand / collapse">
+      <span id="alerts-title">ALERTS</span>
+      <span id="alerts-counts"></span>
+      <button id="alerts-ack-all" class="ack-btn primary" type="button">✓ Ack everything</button>
+      <span id="alerts-more"></span>
+      <span id="alerts-chevron">▸</span>
+    </div>
+    <div id="alerts-body">
+      <div id="alerts-rooms"></div>
+      <div id="alerts-others"></div>
+    </div>
+    <div id="alerts-resolved"></div>
+  </div>
+  <div class="split">
+    <div id="list-pane">
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th data-sort="name">Device<span class="sort-arrow"></span></th>
+            <th data-sort="school">School<span class="sort-arrow"></span></th>
+            <th data-sort="ip">IP<span class="sort-arrow"></span></th>
+            <th data-sort="sip">SIP Address<span class="sort-arrow"></span></th>
+            <th data-sort="status">Status<span class="sort-arrow"></span></th>
+            <th data-sort="uptime" style="text-align:right">24h Up<span class="sort-arrow"></span></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div id="detail-pane">
+      <h2 id="detail-title"></h2>
+      <a id="detail-room-link" href="#" title="Everything known about this room on one page: 30-day history, its classes, and the config that decides whether Pull-in can work.">room page →</a>
+      <pre id="detail-body"></pre>
+      <div class="section-label">24h sparkline</div>
+      <pre id="detail-spark"></pre>
+      <div class="section-label">last 30 days</div>
+      <pre id="detail-30d"></pre>
+      <div class="section-label">recent events</div>
+
+      <pre id="detail-events"></pre>
+      <button id="detail-monitor"></button>
+      <button onclick="hideDetail()">close</button>
+    </div>
+  </div>
+  <div id="sweep-pane"></div>
+  <details id="connect-pane">
+    <summary>Connect Now</summary>
+    <div id="connect-form">
+      <select id="connect-devices" multiple title="Ctrl/Cmd-click for multiple rooms"></select>
+      <select id="connect-kind" title="where these rooms are dialling">
+        <option value="vmr">Pexip VMR</option>
+        <option value="zoom">Zoom meeting</option>
+        <option value="room">Saved external room</option>
+      </select>
+      <span class="dest-fields" data-kind="vmr">
+        <input id="connect-dest" type="text" placeholder="VMR alias / SIP URI" size="28">
+      </span>
+      <!-- Pick a registered external room instead of retyping its meeting
+           ID, passcode and host key. -->
+      <span class="dest-fields" data-kind="room">
+        <select id="connect-room" title="rooms saved on the schedule page"></select>
+      </span>
+      <span class="dest-fields" data-kind="zoom">
+        <input id="zoom-meeting" type="text" inputmode="numeric"
+               placeholder="Meeting ID" size="14" title="digits only; spaces are fine">
+        <input id="zoom-passcode" type="text" inputmode="numeric"
+               placeholder="Passcode (optional)" size="14">
+        <input id="zoom-hostkey" type="text" inputmode="numeric"
+               placeholder="Host key (optional)" size="14"
+               title="exactly 6 digits — makes the first room in the host">
+      </span>
+      <button id="connect-btn">Connect</button>
+      <span id="connect-msg"></span>
+    </div>
+    <div id="connect-preview"></div>
+  </details>
+  <div id="sessions"></div>
+  <div class="section-label">log</div>
+  <div id="log-pane"></div>
+{% endblock %}
+{% block scripts %}
+<script type="module">
+import { start } from "/static/js/pages/dashboard.js";
+start();
+</script>
+{% endblock %}

@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% set page = "configs" %}
+{% block title %}DL SENTINEL - Configs{% endblock %}
+{% block style %}
+<style>
+  .controls {
+    display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap;
+    padding: 10px; background: var(--panel); margin: 10px; border-radius: 4px;
+  }
+  .controls label { display: flex; flex-direction: column; font-size: 11px;
+                    color: var(--paused); gap: 3px; }
+  input, select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--paused);
+    padding: 5px 6px; font: inherit;
+  }
+  input[type=number] { width: 5em; }
+  button {
+    background: var(--bg); color: var(--text); border: 1px solid var(--paused);
+    padding: 4px 9px; cursor: pointer; font: inherit;
+  }
+  button:hover { background: var(--hairline); }
+  #check-msg { color: var(--warn); }
+  main { padding: 0 10px 30px; display: flex; flex-direction: column; gap: 16px; }
+  section.block { background: var(--panel); padding: 14px; border-radius: 4px; }
+  section.block h2 { margin: 0 0 6px; font-size: 14px; color: var(--ok);
+                     display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .muted { color: var(--paused); }
+  .small { font-size: 11px; }
+  .warning { color: var(--down); font-weight: bold; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin-top: 6px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--hairline);
+          vertical-align: top; }
+  th { color: var(--paused); font-weight: normal; font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; }
+  td a + button, td button + a, td a { margin-right: 8px; }
+  .diff-pickers { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-end; }
+  .diff-pickers fieldset { border: 1px solid var(--hairline); padding: 6px 8px;
+                           display: flex; gap: 6px; flex-wrap: wrap; }
+  .diff-pickers legend { color: var(--paused); font-size: 11px; }
+  .diff-pickers select { max-width: 30em; }
+  table.diff { table-layout: fixed; }
+  table.diff th:first-child, table.diff td:first-child { width: 80px; }
+  table.diff td { font-family: ui-monospace, Menlo, Consolas, monospace;
+                  font-size: 12px; word-break: break-all; }
+  table.diff code.changed { color: var(--warn); }
+  table.diff code.added, table.diff code.removed { color: var(--in-call); }
+  #diff-result h3 { margin: 14px 0 0; font-size: 13px; color: var(--text); }
+  #diff-head { margin: 8px 0 4px; }
+</style>
+{% endblock %}
+{% block before_main %}
+<div class="controls">
+  <label>Show <select id="filter"></select></label>
+  <label id="stale-days-wrap" style="display:none">Days
+    <input id="stale-days" type="number" min="1" value="30"></label>
+  <button id="check-all" type="button" title="Read every codec's configuration now. Read-only: nothing is written to a codec.">Check all now</button>
+  <span id="check-msg" aria-live="polite"></span>
+</div>
+{% endblock %}
+{% block main %}
+  <section class="block">
+    <h2>Codec configurations <span class="muted small">read-only: nothing here writes to a codec</span></h2>
+    <div class="muted" id="nightly"></div>
+    <div class="muted" id="summary"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Room</th><th>Status</th><th>Last backed up</th>
+          <th>Last confirmed unchanged</th><th>Last change seen</th>
+          <th>Baseline</th><th>Firmware / serial</th><th></th>
+        </tr></thead>
+        <tbody id="rooms-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="block" id="room-panel" style="display:none">
+    <h2><span id="room-title"></span>
+      <a class="small" id="room-page-link" href="/">room page</a>
+      <button id="room-close" type="button">Close</button></h2>
+    <div id="room-status"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Version</th><th>First seen</th><th>Last seen</th><th>Kind</th>
+          <th>Firmware / serial</th><th>Settings changed</th><th></th>
+        </tr></thead>
+        <tbody id="versions-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="block" id="diff-panel">
+    <h2>Compare two configs</h2>
+    <div class="muted small">Any two: a room's baseline and latest read, two versions of one room, or two different rooms.</div>
+    <div class="diff-pickers">
+      <fieldset><legend>A</legend>
+        <select id="a-room" aria-label="Room A"></select>
+        <select id="a-version" aria-label="Config A"></select>
+      </fieldset>
+      <fieldset><legend>B</legend>
+        <select id="b-room" aria-label="Room B"></select>
+        <select id="b-version" aria-label="Config B"></select>
+      </fieldset>
+      <label class="small"><input id="show-all" type="checkbox"> show all (settings that move by themselves, firmware-only settings)</label>
+      <button id="compare" type="button">Compare</button>
+      <span id="diff-msg" class="muted"></span>
+    </div>
+    <div id="diff-head" class="muted"></div>
+    <div id="diff-notes"></div>
+    <div id="diff-result"></div>
+  </section>
+{% endblock %}
+{% block scripts %}
+<script type="module">
+import { start } from "/static/js/pages/configs.js";
+start();
+</script>
+{% endblock %}

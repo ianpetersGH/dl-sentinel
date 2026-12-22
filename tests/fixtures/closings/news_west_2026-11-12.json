@@ -1,0 +1,12 @@
+[
+    {
+        "orgType": "School (K-12)",
+        "closings": [
+            {
+                "status": "Closed on Thursday, Southlake Middle School only",
+                "accountName": "Example Falls Central School District",
+                "expires": "11/12/2026"
+            }
+        ]
+    }
+]

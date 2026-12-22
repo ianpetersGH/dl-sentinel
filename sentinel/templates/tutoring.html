@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+{% set page = "tutoring" %}
+{% block title %}DL SENTINEL - Tutoring{% endblock %}
+{% block style %}
+<style>
+  [hidden] { display: none !important; }
+  input, select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--paused);
+    padding: 5px 6px; font: inherit;
+  }
+  button {
+    background: var(--bg); color: var(--text); border: 1px solid var(--paused);
+    padding: 5px 10px; cursor: pointer; font: inherit;
+  }
+  button:hover { background: var(--hairline); }
+  button:disabled { opacity: 0.5; cursor: default; }
+
+  main { padding: 0 10px 30px; display: flex; flex-direction: column; gap: 16px; }
+  section.panel { background: var(--panel); padding: 14px; border-radius: 4px; }
+  section.panel h2 {
+    margin: 0 0 8px; font-size: 14px; color: var(--ok); display: flex;
+    align-items: baseline; gap: 10px; flex-wrap: wrap;
+  }
+  .sub-h { margin: 14px 0 4px; font-size: 13px; color: var(--ok); font-weight: normal; }
+  .subtitle { color: var(--paused); font-weight: normal; font-size: 12px; }
+  .warn { color: var(--warn); }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  label.inline { display: inline-flex; align-items: center; gap: 6px; }
+
+  .banner { padding: 8px 12px; border-radius: 4px; border: 1px solid var(--warn);
+            color: var(--warn); background: var(--panel); }
+  .banner.down { border-color: var(--down); color: var(--down); }
+
+  .badge { font-weight: bold; white-space: nowrap; }
+
+  table { border-collapse: collapse; width: 100%; margin-top: 6px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #21262d;
+           white-space: nowrap; }
+  th { color: var(--paused); font-weight: normal; font-size: 11px;
+       text-transform: uppercase; letter-spacing: 0.5px; }
+  .table-wrap { overflow-x: auto; }
+  .empty { color: var(--paused); padding: 10px 0; }
+  ul.issues { margin: 6px 0; padding-left: 18px; }
+  ul.issues.errors li { color: var(--down); }
+  ul.issues.warnings li { color: var(--warn); }
+  #import-msg { margin-left: 6px; }
+
+  #conn-error { color: var(--down); display: none; padding: 4px 10px; }
+
+  /* -- calendar --------------------------------------------------------
+     The Schedule tab's calendar (its shared rules are in sentinel.css):
+     time down, a column per session, per day of the week, or per tutor.
+     Blocks are coloured by the tutoring state palette (tutoring.js
+     stateBadge) and always carry the state word.
+     ------------------------------------------------------------------ */
+  section.panel.cal { position: relative; overflow: hidden; }
+  .cal-swatch { width: 9px; height: 9px; display: inline-block;
+                border-left: 3px solid var(--st); background: var(--st-bg); }
+  .cal-swatch.ran { border: none; width: 4px; background: var(--in-call); }
+
+  /* The state palette, once: border/word colour and block tint. The
+     colours are tutoring.js STATE_COLOR's; unknown is hatched so "no
+     verdict" never reads as a quiet "scheduled". */
+  .s-scheduled   { --st: var(--paused);  --st-bg: rgba(125,133,144,.22); }
+  .s-waiting     { --st: var(--in-call); --st-bg: rgba(88,166,255,.16); }
+  .s-live        { --st: var(--ok);      --st-bg: rgba(63,185,80,.24); }
+  .s-completed   { --st: var(--ok);      --st-bg: rgba(63,185,80,.12); }
+  .s-late_start  { --st: var(--warn);    --st-bg: rgba(210,153,34,.16); }
+  .s-not_started { --st: var(--down);    --st-bg: rgba(248,81,73,.16); }
+  .s-unknown     { --st: var(--paused);
+                   --st-bg: repeating-linear-gradient(135deg,
+                     rgba(72,79,88,.30) 0 6px, transparent 6px 12px); }
+
+  .cal-head.is-flagged { box-shadow: inset 0 -2px 0 var(--warn); }
+  .cal-head-sub {
+    font-size: 11px; color: var(--paused); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  }
+  .cal-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+  .cal-chip {
+    font-size: 10px; line-height: 1.5; padding: 0 5px;
+    border: 1px solid #21262d; color: var(--paused); white-space: nowrap;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  }
+  .cal-chip.warn { border-color: var(--warn); color: var(--warn); }
+
+  .cal-blk {
+    position: absolute; left: 3px; right: 3px; overflow: hidden;
+    border: none; border-left: 3px solid var(--st, var(--paused));
+    background: var(--st-bg, rgba(72,79,88,.30));
+    padding: 3px 11px 3px 6px; cursor: pointer;
+    color: var(--text); display: flex; flex-direction: column; gap: 1px;
+    font: inherit; font-size: 11px; line-height: 1.3; text-align: left;
+    min-width: 0;
+  }
+  .cal-blk-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .cal-blk-state {
+    font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
+    white-space: nowrap; overflow: hidden; color: var(--st, var(--paused));
+    flex-shrink: 0;
+  }
+  .cal-blk-flags {
+    font-size: 10px; letter-spacing: .04em; color: var(--warn);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  /* Blocks shrink with the session; drop detail rather than clip it — but
+     never the state word (calendar.js shrinkClass). */
+  .cal-blk.tight .cal-blk-time { display: none; }
+  .cal-blk.short { flex-direction: row; align-items: baseline; gap: 6px; padding-top: 1px; padding-bottom: 1px; }
+  .cal-blk.short .cal-blk-flags { display: none; }
+  /* "Flagged only" dims, never hides: the rest of the day stays readable. */
+  .cal-blk.dim { opacity: .3; }
+  .cal-blk.dim:hover, .cal-blk.dim.sel { opacity: .85; }
+  /* The ran bar: the scheduled window, top to bottom, filled where
+     the meeting was running. A late start is an empty top, an early end an
+     empty bottom, no meeting an empty track. */
+  .cal-ran {
+    position: absolute; top: 2px; bottom: 2px; right: 3px; width: 4px;
+    background: rgba(255,255,255,.09); pointer-events: none;
+  }
+  .cal-ran-fill { position: absolute; left: 0; right: 0; background: var(--in-call); }
+
+  .cal-drawer dd { margin: 0; overflow-wrap: anywhere; }
+  .cal-drawer table { margin-top: 4px; }
+  .cal-drawer th, .cal-drawer td {
+    padding: 3px; border-bottom: 1px solid #21262d; font-size: 11px;
+  }
+  .cal-drawer-note { color: var(--paused); font-size: 11px; }
+  .cal-drawer-warn div + div { margin-top: 3px; }
+
+  /* The drawer's join/leave timeline: one row per anonymous segment, the
+     scheduled window shaded, the meeting's run on top. */
+  .tl { position: relative; padding: 4px 0; border: 1px solid #21262d; background: var(--bg); }
+  .tl-sched {
+    position: absolute; top: 0; bottom: 0; background: rgba(255,255,255,.05);
+    border-left: 1px dashed var(--paused); border-right: 1px dashed var(--paused);
+  }
+  .tl-row { position: relative; height: 7px; margin: 2px 0; }
+  .tl-row.ran { height: 5px; margin-bottom: 5px; }
+  .tl-bar { position: absolute; top: 0; bottom: 0; min-width: 2px; background: #8b949e; }
+  .tl-bar.open { background: repeating-linear-gradient(90deg, #8b949e 0 4px, transparent 4px 6px); }
+  .tl-row.ran .tl-bar { background: var(--in-call); }
+  .tl-axis {
+    display: flex; justify-content: space-between; font-size: 10px;
+    color: var(--paused); font-variant-numeric: tabular-nums; margin-top: 2px;
+  }
+
+  /* -- variances ------------------------------------------------------ */
+  .var-coverage { margin: 2px 0 8px; }
+  .var-coverage.nodata { color: var(--warn); }
+  .var-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .var-chip[aria-pressed="true"] { background: var(--hairline); color: var(--warn); border-color: var(--warn); }
+  .var-chip.zero { opacity: .6; }
+  .flag-chip {
+    display: inline-block; font-size: 10px; line-height: 1.5; padding: 0 5px;
+    border: 1px solid var(--warn); color: var(--warn); margin-right: 3px;
+    letter-spacing: .04em;
+  }
+  .flag-words { color: var(--warn); font-size: 11px; letter-spacing: .04em; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { background: #1c2128; }
+  tr.clickable:focus-visible { outline: 2px solid var(--in-call); outline-offset: -2px; }
+</style>
+{% endblock %}
+{% block main %}
+  <div id="zoom-banner" class="banner" role="status" hidden></div>
+
+  <section class="panel cal" id="cal-panel">
+    <h2>Calendar <span class="subtitle">— time down, one column per session</span></h2>
+
+    <div class="cal-bar">
+      <div class="cal-seg" id="cal-views" role="group" aria-label="Calendar view">
+        <button type="button" data-view="day" class="on">Day</button>
+        <button type="button" data-view="week">Week</button>
+        <button type="button" data-view="tutors">Tutors</button>
+        <button type="button" data-view="districts">Districts</button>
+      </div>
+      <div class="cal-nav">
+        <button type="button" id="cal-prev" aria-label="Previous">‹</button>
+        <button type="button" id="cal-today">Today</button>
+        <button type="button" id="cal-next" aria-label="Next">›</button>
+        <input type="date" id="cal-date" aria-label="Date">
+      </div>
+      <span class="cal-when" id="cal-when"></span>
+      <span class="muted" id="cal-count"></span>
+      <label class="inline" title="Dim the sessions without a variance — or, when flags are chosen in the Variances panel, without one of those.">
+        <input type="checkbox" id="cal-flagged"> Flagged only <span id="cal-flagged-note" class="muted"></span>
+      </label>
+      <div class="cal-spacer"></div>
+      <div class="cal-legend" id="cal-legend"></div>
+    </div>
+
+    <div class="cal-wrap" id="cal-wrap">
+      <div class="cal-grid" id="cal-grid"></div>
+    </div>
+    <div class="cal-empty" id="cal-empty" hidden></div>
+
+    <aside class="cal-drawer" id="cal-drawer" aria-label="Session detail">
+      <div class="cal-drawer-head">
+        <h3 id="cal-d-name">—</h3>
+        <button type="button" id="cal-d-close" aria-label="Close detail">✕</button>
+      </div>
+      <div class="cal-drawer-body">
+        <div id="cal-d-body"></div>
+        <div id="cal-d-segs"></div>
+      </div>
+    </aside>
+  </section>
+
+  <section class="panel">
+    <h2>Sessions <span id="week-label" class="subtitle"></span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Day</th><th>Scheduled</th><th>Course</th><th>Tutor</th>
+          <th>Meeting</th><th>State</th><th>Ran</th><th>Start</th>
+          <th>People</th><th>Flags</th>
+        </tr></thead>
+        <tbody id="week-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" id="var-panel">
+    <h2>Variances <span class="subtitle" id="var-sub"></span></h2>
+    <div id="var-coverage" class="var-coverage"></div>
+    <div id="var-detail" hidden>
+      <div class="var-chips" id="var-chips" role="group" aria-label="Show only these flags"></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Date</th><th>Scheduled</th><th>Course</th><th>Tutor</th>
+            <th>Flags</th><th>Ran</th><th>Together</th>
+          </tr></thead>
+          <tbody id="var-rows"></tbody>
+        </table>
+      </div>
+      <h3 class="sub-h">By tutor</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr id="var-tutor-head"></tr></thead>
+          <tbody id="var-tutor-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    {% if permitted('tutoring.api_import_commit') %}
+    <h2>Import schedule
+      <span class="subtitle">CSV from the tutoring sheet — preview first, then commit</span></h2>
+    <div class="controls">
+      <input id="import-file" type="file" accept=".csv,text/csv">
+      <button id="import-preview">Preview</button>
+      <button id="import-commit" disabled>Commit</button>
+      <span id="import-msg" class="muted"></span>
+    </div>
+    <div id="import-result"></div>
+    {% endif %}
+    <h2 style="margin-top: 14px">Imported weeks</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Week of</th><th>Sessions</th><th>Imported</th><th></th></tr></thead>
+        <tbody id="weeks-rows"></tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}
+{% block scripts %}
+<script type="module">
+import { start } from "/static/js/pages/tutoring.js";
+start({canDelete: {{ permitted('tutoring.api_delete_week') | tojson }}});
+</script>
+{% endblock %}

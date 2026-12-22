@@ -1,0 +1,123 @@
+name: Upgrade E2E
+
+# The real upgrade path on Windows (#583 C3): install a package under the
+# shipped scheduled tasks, upgrade it through the HTTP API, then the drill.
+# tools/ci_upgrade_e2e.py does the work; docs/developer_guide.md describes it.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Decides whether the upgrade path changed. The test job is skipped,
+  # not missing, when it did not, so `upgrade-e2e` can be a required check
+  # without blocking unrelated pull requests.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      upgrade: ${{ steps.diff.outputs.upgrade }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          run=false
+          if [ "$EVENT" = workflow_dispatch ] || [[ "$REF" == refs/tags/* ]]; then
+            run=true
+          else
+            if [ "$EVENT" = pull_request ]; then
+              range="$PR_BASE...$PR_HEAD"
+            else
+              range="$BEFORE..$AFTER"
+            fi
+            if ! files=$(git diff --name-only "$range" 2>/dev/null); then
+              run=true      # an unknown base (new branch, force push): test
+            fi
+            while IFS= read -r f; do
+              case "$f" in
+                sentinel/upgrade/*|sentinel/web/upgrade.py|sentinel/health.py|sentinel/app.py|dl_sentinel.py) run=true ;;
+                tools/upgrade_install.py|tools/remote_upgrade.py|tools/upgrade_bootstrap.py|tools/stop_service.py) run=true ;;
+                tools/package_windows.py|tools/runtime_inventory.py|tools/ci_upgrade_e2e.py|requirements*|pyproject.toml) run=true ;;
+                tools/*UPDATER*.bat|tools/*BOOT*.bat|tools/templates/*SENTINEL.bat) run=true ;;
+                .github/workflows/upgrade-e2e.yml) run=true ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "upgrade=$run" >> "$GITHUB_OUTPUT"
+          echo "upgrade path changed: $run"
+
+  windows-drill:
+    needs: changes
+    if: needs.changes.outputs.upgrade == 'true'
+    # GitHub-hosted: the job runs as an administrator, so schtasks works,
+    # and the machine is thrown away afterwards.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        baseline: [current]
+    env:
+      E2E_ROOT: C:\DLS-ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: 'pip'
+      - name: Install dependencies
+        run: pip install --require-hashes -r requirements.lock
+      - name: Install, upgrade, roll back and recover an interrupted updater
+        run: |
+          $drillArguments = @('tools/ci_upgrade_e2e.py', 'run', '--root', $env:E2E_ROOT, '--work', '${{ runner.temp }}\e2e')
+          python @drillArguments
+          exit $LASTEXITCODE
+      - name: Remove the scheduled tasks and collect logs
+        if: always()
+        run: python tools/ci_upgrade_e2e.py teardown --root "$env:E2E_ROOT" --artifacts "${{ runner.temp }}\e2e-artifacts"
+      - name: Upload journals and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-e2e-logs-${{ matrix.baseline }}
+          path: ${{ runner.temp }}\e2e-artifacts
+          if-no-files-found: warn
+
+  # Retain the existing required-check name while requiring both real drills.
+  upgrade-e2e:
+    needs: [changes, windows-drill]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require each selected Windows drill
+        shell: bash
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          UPGRADE_CHANGED: ${{ needs.changes.outputs.upgrade }}
+          DRILL_RESULT: ${{ needs.windows-drill.result }}
+        run: |
+          test "$CHANGES_RESULT" = success
+          if [ "$UPGRADE_CHANGED" = true ]; then
+            test "$DRILL_RESULT" = success
+          fi
