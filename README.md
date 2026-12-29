@@ -29,13 +29,14 @@ If you have Python 3.11, use `python3.11` or `py -3.11` on the first line. The c
 ### Your first sign-in
 
 1. Keep the terminal open. Wait for **DL Sentinel SANDBOX** and open [http://127.0.0.1:8088](http://127.0.0.1:8088) on the same computer. Sign in as `sandbox` with the printed `password` value, without its quotes. The separate `bearer_token` is for API clients.
-2. Open [Configs](http://127.0.0.1:8088/configs) and select **Sandbox DL Room 1**. Its saved settings have drifted from the baseline. The dashboard shows paused rooms because polling is off.
-3. Open the **tutoring demo** URL printed in the terminal. It selects last week, including sample Math sessions and simulated Zoom results. An empty class schedule is expected. The [two-room example](examples/README.md) is a separate set of files for learning the import formats.
-4. Press **Ctrl+C** in the terminal to stop. Run just the last command again for a new database and password. Each run uses a separate temporary folder whose path appears at startup. Use only synthetic data.
+2. Look around an invented school day, already in progress. The Dashboard shows ten fictional rooms: three in a call, one with a warning, one down and one paused. The Class Board shows the two classes on air and the next ones due. Schedule and Reports hold today's timetable and five weeks of made-up history. The day is laid out around your clock each time the demo starts.
+3. Open [Configs](http://127.0.0.1:8088/configs) and select **Applegate DL Room**. Its saved settings have drifted from the baseline.
+4. Open the **tutoring demo** URL printed in the terminal. It selects last week, including sample Math sessions and simulated Zoom results. The [two-room example](examples/README.md) is a separate set of files for learning the import formats.
+5. Press **Ctrl+C** in the terminal to stop. Run just the last command again for a new database and password. Each run uses a separate temporary folder whose path appears at startup. Use only synthetic data.
 
 If the port is busy, change `8088` to `8089` and follow the new terminal URLs. If Python cannot find Flask or Werkzeug, repeat the install line with the same interpreter used to start the demo. A missing `requirements.lock` usually means you are one folder above or below the source root.
 
-The sandbox binds to loopback and leaves the service threads stopped. Use it for UI exploration. Running `dl_sentinel.py` starts the real application with a valid config. A source ZIP has no Git checkout guard.
+The sandbox binds to loopback, leaves the service threads stopped and refuses every outbound connection. A button that would reach a room or a bridge, such as **End class**, **Re-dial** or **Connect Now**, answers with a sandbox error. Use it for UI exploration. Running `dl_sentinel.py` starts the real application with a valid config. A source ZIP has no Git checkout guard.
 
 ## Adapt it to your network
 

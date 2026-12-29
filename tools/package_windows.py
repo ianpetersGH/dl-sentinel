@@ -65,7 +65,8 @@ OPTIONAL_CURATED_DOCS = ["release_evidence.md"]
 
 # tools/ ships whole, so a tool a doc names is never missing; these are the
 # developer-only exceptions.
-TOOLS_EXCLUDED = {"package_windows.py", "sandbox_server.py", "ci_upgrade_e2e.py"}
+TOOLS_EXCLUDED = {"package_windows.py", "sandbox_server.py", "sandbox_showcase.py",
+                  "ci_upgrade_e2e.py"}
 
 # Shipped to the package root; build_emailsafe_zip() renames every .bat.
 LAUNCHERS = [

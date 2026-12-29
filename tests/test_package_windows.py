@@ -608,6 +608,7 @@ class PackageWindowsUnitTests(unittest.TestCase):
     def test_tools_excluded_and_patterns(self):
         self.assertIn("package_windows.py", package_windows.TOOLS_EXCLUDED)
         self.assertIn("sandbox_server.py", package_windows.TOOLS_EXCLUDED)
+        self.assertIn("sandbox_showcase.py", package_windows.TOOLS_EXCLUDED)
         # CI only: it registers the real task names (#583 C3).
         self.assertIn("ci_upgrade_e2e.py", package_windows.TOOLS_EXCLUDED)
         ignored = package_windows.TOOLS_IGNORE(str(TOOLS_DIR), ["__pycache__", "script.pyc", "valid_tool.py"])

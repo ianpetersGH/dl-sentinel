@@ -314,15 +314,20 @@ class SandboxDemoTest(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "tools"))
         self.addCleanup(sys.path.remove, str(ROOT / "tools"))
         import sandbox_server
+        import sandbox_showcase
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        service = sandbox_server.build_service(tmp.name)
+        service = sandbox_server.build_service(tmp.name,
+                                               devices=sandbox_showcase.devices())
         self.addCleanup(service.db.close)
         sandbox_server.seed_config_demo(service, tmp.name,
                                         now=datetime(2026, 11, 12, 20, 0))
         statuses = {r["room"]: r["status"] for r in service.codec_history.rows()}
-        self.assertEqual(sorted(statuses.values()),
-                         sorted(s for _, _, s in sandbox_server.CONFIG_DEMO_ROOMS))
+        self.assertEqual(sorted(set(statuses.values())),
+                         ["different_codec", "drifted", "matches", "never_read",
+                          "paused", "unread"])
+        self.assertEqual({room: status for room, status in statuses.items()
+                          if status != "matches"}, sandbox_server.CONFIG_DEMO_ROOMS)
         for device in service.config.devices:
             self.assertTrue(device.ip.startswith("192.0.2."))
         summary = service.codec_history.check(service.codec_history.codec_devices())
