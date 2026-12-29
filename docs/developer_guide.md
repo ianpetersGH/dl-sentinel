@@ -20,7 +20,10 @@ Use a source download for development. Follow the root README for platform-speci
 
 Open http://127.0.0.1:8088 and use the temporary credentials on the console.
 The sandbox creates a separate database and bypasses hardware operations.
-Use --no-demo to omit the sample data or --no-zoom to omit the fake integration.
+Its sample data is an invented school day laid out around the clock at start-up
+(`tools/sandbox_showcase.py`); starting it with `TZ` set to another zone moves
+that day with it. Use --no-demo to omit the sample data or --no-zoom to omit
+the fake integration.
 
 A real service polls devices, places calls and can reconcile meeting rooms as
 soon as it starts. The checkout guard refuses a normal launch only when `.git` is present. An extracted source ZIP lacks this protection. A supervised

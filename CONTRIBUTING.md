@@ -2,7 +2,7 @@
 
 ## From source to a running sandbox
 
-Follow the [source demo](README.md#try-2173-locally) from a clone or extracted ZIP. It runs on loopback with a disposable database and disabled monitoring and scheduling. Add `--no-demo` to omit the sample sessions and configuration history or `--no-zoom` to simulate an unconfigured Zoom account. Run `--help` for all options.
+Follow the [source demo](README.md#try-the-demo-in-two-minutes) from a clone or extracted ZIP. It runs on loopback with a disposable database and disabled monitoring and scheduling. Add `--no-demo` to omit the sample sessions and configuration history or `--no-zoom` to simulate an unconfigured Zoom account. Run `--help` for all options.
 
 The commands below use `python` in that virtual environment. On macOS or Linux run `. .venv/bin/activate` first. On Windows PowerShell use `.\.venv\Scripts\python.exe` in place of `python`.
 

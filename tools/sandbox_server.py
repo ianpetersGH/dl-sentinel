@@ -4,28 +4,36 @@
     python tools/sandbox_server.py [--port 8088] [--role admin|tutoring]
                                    [--no-zoom] [--no-demo]
 
-Safe by construction: its own config (one dummy device on an unroutable
-address, scheduling off) and a fresh database in a temp directory, the real
+Safe by construction: its own config (devices on unroutable TEST-NET
+addresses, scheduling off) and a fresh database in a temp directory, the real
 `sentinel_config.json` never read, `service.start()` never called (so
-nothing polls, dials, syncs VMRs or calls Zoom), and 127.0.0.1 only.
+nothing polls, dials, syncs VMRs or calls Zoom), every outbound connection
+refused, and 127.0.0.1 only.
 
-`--demo` (the default) imports two tutoring weeks, last week observed with
-every variance. Prints throwaway login credentials and bearer token unless
-`--auto-login` is passed.
+`--demo` (the default) seeds an invented school day in progress
+(sandbox_showcase.py), a codec-config history for its rooms, and two
+tutoring weeks, last week observed with every variance. Prints throwaway
+login credentials and bearer token unless `--auto-login` is passed.
 """
 
 import argparse
 import json
+import os
 import secrets
+import socket
 import sys
 import tempfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from werkzeug.security import generate_password_hash
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "tools"))
+
+import sandbox_showcase                                # noqa: E402
 
 DUMMY_IP = "192.0.2.10"
 
@@ -112,12 +120,30 @@ def sandbox_credentials(role="admin"):
     }
 
 
-def sandbox_config(workdir, zoom=True, web=None):
-    """The example config made harmless; written to `workdir`."""
+def local_timezone(default):
+    """The host's zone, so the demo day runs on the clock in front of whoever
+    started it. TZ wins, as it does for the process's own clock; Windows
+    names no zone, so there a fixed offset stands in; else `default`."""
+    hours = datetime.now().astimezone().utcoffset().total_seconds() / 3600
+    named = (os.environ.get("TZ", "").lstrip(":")
+             or os.path.realpath("/etc/localtime").partition("zoneinfo/")[2])
+    for name in (named, f"Etc/GMT{-int(hours):+d}" if hours == int(hours) else ""):
+        try:
+            ZoneInfo(name)
+        except Exception:               # blank, unknown, or no tz database
+            continue
+        return name
+    return default
+
+
+def sandbox_config(workdir, zoom=True, web=None, devices=None):
+    """The example config made harmless; written to `workdir`. `devices`
+    are entries laid over the example's first device."""
     cfg = json.loads((REPO / "sentinel_config.example.json").read_text())
-    # One device, because the loader refuses zero.
-    cfg["devices"] = [dict(cfg["devices"][0], name="Sandbox Room",
-                           ip=DUMMY_IP, monitor=False)]
+    # One device by default, because the loader refuses zero.
+    cfg["devices"] = [dict(cfg["devices"][0], **device) for device in devices or [
+        {"name": "Sandbox Room", "ip": DUMMY_IP, "monitor": False}]]
+    cfg["timezone"] = local_timezone(cfg["timezone"])
     cfg["scheduling_enabled"] = False
     # The closings watcher fetches public websites; a sandbox never does.
     cfg["closings"] = {"mode": "off"}
@@ -144,12 +170,48 @@ def sandbox_config(workdir, zoom=True, web=None):
     return path
 
 
-def build_service(workdir, zoom=True, web=None):
-    """A SentinelService on the sandbox config and a fresh DB. Not started."""
+def build_service(workdir, zoom=True, web=None, devices=None):
+    """A SentinelService on the sandbox config and a fresh DB. Not started,
+    and with nothing to reach if it were: see refuse_network."""
     from sentinel.db import DB
     from sentinel.service import SentinelService
-    return SentinelService(config_path=sandbox_config(workdir, zoom, web=web),
-                           db=DB(str(Path(workdir) / "sandbox.db")))
+    service = SentinelService(
+        config_path=sandbox_config(workdir, zoom, web=web, devices=devices),
+        db=DB(str(Path(workdir) / "sandbox.db")))
+    refuse_network(service)
+    return service
+
+
+def refuse_network(service):
+    """Make the codec and Pexip transports fail at once, with no pause
+    between retries. Every button that would reach a room or the Management
+    Node (End class, Re-dial, Connect Now, Check now, a VMR sync) then
+    answers with a sandbox error instead of opening a socket and waiting
+    out a timeout."""
+    from sentinel.pexip import PexipUnreachable
+
+    def no_codec(device, path, data=None):
+        raise ConnectionRefusedError("sandbox: no codec is contacted")
+
+    def no_pexip(method, path, **_):
+        raise PexipUnreachable(f"{method} {path} -> sandbox: Pexip is not contacted")
+
+    service.client._request = no_codec
+    service.codec_history.client_factory = _RefusingClient
+    service.orchestrator.sleep = lambda seconds: None
+    if service.orchestrator.pexip is not None:
+        service.orchestrator.pexip._request_with_headers = no_pexip
+
+
+def refuse_connections():
+    """The backstop under refuse_network, for the whole process: the codec,
+    Pexip, Zoom, Crestron and update clients all connect out through
+    socket.create_connection, including any a config reload builds afresh.
+    The web server only accepts connections, so it is untouched."""
+    def refuse(address, *args, **kwargs):
+        raise ConnectionRefusedError(f"sandbox: no connection is made to {address[0]}")
+
+    socket.create_connection = refuse
 
 
 def seed_demo(service, today=None, zoom=True):
@@ -199,16 +261,15 @@ def seed_demo(service, today=None, zoom=True):
     return last_monday
 
 
-# Codec config demo (#537): extra rooms on TEST-NET addresses, never polled.
-CONFIG_DEMO_ROOMS = (
-    # (name, ip, what the history shows)
-    ("Sandbox Room", DUMMY_IP, "matches"),
-    ("Sandbox DL Room 1", "192.0.2.11", "drifted"),
-    ("Sandbox DL Room 2", "192.0.2.12", "unread"),
-    ("Sandbox Cart", "192.0.2.13", "different_codec"),
-    ("Sandbox New Room", "192.0.2.14", "never_read"),
-    ("Sandbox Spare Cart", "192.0.2.15", "paused"),
-)
+# Codec config demo (#537): what the Configs tab shows for these showcase
+# rooms; every other room matches its baseline.
+CONFIG_DEMO_ROOMS = {
+    "Applegate DL Room": "drifted",
+    sandbox_showcase.DOWN_ROOM: "unread",    # off the network on the dashboard too
+    sandbox_showcase.SWAPPED_ROOM: "different_codec",
+    "Willowview Cart": "never_read",
+    sandbox_showcase.PAUSED_ROOM: "paused",
+}
 
 
 def _demo_settings(name, **changes):
@@ -234,73 +295,66 @@ def _demo_settings(name, **changes):
 
 
 def seed_config_demo(service, workdir, now=None):
-    """Baselines and a few reads for the Configs tab, one room per status.
-    Check now reads nothing: the sandbox's client refuses every request."""
+    """Baselines and a few reads for the Configs tab, on the showcase fleet
+    (build_service(devices=sandbox_showcase.devices())). Check now reads
+    nothing: the sandbox's client refuses every request."""
     from sentinel.codec_config import render_snapshot, slug
-    from sentinel.config import DeviceConfig
 
     now = now or datetime.now()
-    template = service.config.devices[0]
-    for name, ip, _ in CONFIG_DEMO_ROOMS[1:]:
-        device = DeviceConfig(name=name, school="Sandbox", ip=ip,
-                              monitor=False, type=template.type)
-        service.config.devices.append(device)
-        service._latest[name] = service._base_row(device)
+    rooms = {d.name: CONFIG_DEMO_ROOMS.get(d.name, "matches")
+             for d in service.config.devices}
+    serials = {d.name: f"FOC{d.ip.rsplit('.', 1)[1]:>04}DEMO"
+               for d in service.config.devices}
+    drifted, unread, swapped, unseen = (
+        next(name for name, status in rooms.items() if status == wanted)
+        for wanted in ("drifted", "unread", "different_codec", "never_read"))
+    restored = next(name for name, status in rooms.items() if status == "matches")
 
     baseline_dir = Path(workdir) / "codec_configs"
     baseline_dir.mkdir(exist_ok=True)
-    for name, ip, _ in CONFIG_DEMO_ROOMS:
-        (baseline_dir / f"{slug(name)}.txt").write_text(render_snapshot(
-            name, ip, "Cisco Codec", "ce9.15.3.22", f"FOC{len(name):04d}DEMO",
-            _demo_settings(name)), encoding="utf-8")
+    for device in service.config.devices:
+        (baseline_dir / f"{slug(device.name)}.txt").write_text(render_snapshot(
+            device.name, device.ip, "Cisco Codec", sandbox_showcase.FIRMWARE,
+            serials[device.name], _demo_settings(device.name)), encoding="utf-8")
     # As the snapshot tool leaves it: baselined a month ago.
     month_ago = (now - timedelta(days=30)).isoformat(timespec="seconds")
     (baseline_dir / "_manifest.json").write_text(json.dumps({"devices": {
         name: {"last_changed": month_ago, "last_verified": month_ago}
-        for name, _, status in CONFIG_DEMO_ROOMS
+        for name, status in rooms.items()
         if status not in ("never_read", "paused")}}),
         encoding="utf-8")
     history = service.codec_history
     history.baseline_dir = baseline_dir
-    history.client_factory = _RefusingClient
-    # Every sandbox room is unmonitored so nothing polls it; only the spare
-    # cart shows as paused on the Configs tab.
-    history.is_paused = lambda device: device.name == "Sandbox Spare Cart"
 
-    def lines(name, serial=None, version="ce9.15.3.22", **changes):
+    def lines(name, serial=None, version=sandbox_showcase.FIRMWARE, **changes):
         return ["# product: Cisco Codec", f"# version: {version}",
-                f"# serial: {serial or f'FOC{len(name):04d}DEMO'}",
+                f"# serial: {serial or serials[name]}",
                 *_demo_settings(name, **changes)]
 
     def at(days, hour=18):
         return (now - timedelta(days=days)).replace(
             hour=hour, minute=0, second=0, microsecond=0).isoformat()
 
+    clean = {name: (lines(name), None) for name, status in rooms.items()
+             if status not in ("never_read", "paused")}
+    history.record_reads(clean, at=at(9))
     history.record_reads({
-        "Sandbox Room": (lines("Sandbox Room"), None),
-        "Sandbox DL Room 1": (lines("Sandbox DL Room 1"), None),
-        "Sandbox DL Room 2": (lines("Sandbox DL Room 2"), None),
-        "Sandbox Cart": (lines("Sandbox Cart"), None),
-    }, at=at(9))
-    history.record_reads({
-        "Sandbox Room": (lines("Sandbox Room", Audio_DefaultVolume="70"), None),
-        "Sandbox DL Room 1": (lines(
-            "Sandbox DL Room 1", Conference_AutoAnswer_Mode="Off",
-            Audio_DefaultVolume="60"), None),
-        "Sandbox DL Room 2": (None, "URLError: timed out"),
-        "Sandbox Cart": (lines("Sandbox Cart", serial="FTT9999SWAP",
-                               version="ce11.14.3.0",
-                               Video_Output_Connector_1_Resolution=None,
-                               Video_Presentation_DefaultSource="2"), None),
+        restored: (lines(restored, Audio_DefaultVolume="70"), None),
+        drifted: (lines(drifted, Conference_AutoAnswer_Mode="Off",
+                        Audio_DefaultVolume="60"), None),
+        unread: (None, "URLError: timed out"),
+        swapped: (lines(swapped, serial="FTT9999SWAP",
+                        version=sandbox_showcase.SWAPPED_FIRMWARE,
+                        Video_Output_Connector_1_Resolution=None,
+                        Video_Presentation_DefaultSource="2"), None),
     }, at=at(2))
     history.record_reads({
-        # Put back by hand: matches the baseline again.
-        "Sandbox Room": (lines("Sandbox Room"), None),
-        "Sandbox DL Room 1": (lines(
-            "Sandbox DL Room 1", Conference_AutoAnswer_Mode="Off",
-            Audio_DefaultVolume="60", SIP_ListenPort="On"), None),
-        "Sandbox DL Room 2": (None, "HTTPError (HTTP 401): Unauthorized"),
-        "Sandbox New Room": (None, "URLError: timed out"),
+        **{name: reading for name, reading in clean.items() if name != swapped},
+        # `restored` was put back by hand: it matches the baseline again.
+        drifted: (lines(drifted, Conference_AutoAnswer_Mode="Off",
+                        Audio_DefaultVolume="60", SIP_ListenPort="On"), None),
+        unread: (None, "URLError: timed out"),
+        unseen: (None, "URLError: timed out"),
     }, at=at(0, hour=now.hour))
 
 
@@ -389,13 +443,15 @@ def main(argv=None):
 
     workdir = tempfile.mkdtemp(prefix="sentinel-sandbox-")
     creds = sandbox_credentials(role=args.role)
-    service = build_service(workdir, zoom=not args.no_zoom, web=creds)
+    refuse_connections()
+    service = build_service(
+        workdir, zoom=not args.no_zoom, web=creds,
+        devices=None if args.no_demo else sandbox_showcase.devices())
     demo_week = None
     if not args.no_demo:
+        sandbox_showcase.seed_showcase(service)
         demo_week = seed_demo(service, zoom=not args.no_zoom)
         seed_config_demo(service, workdir)
-    else:
-        service.codec_history.client_factory = _RefusingClient
     app = create_app(service)
     if not args.no_zoom:
         install_fake_zoom(app)
@@ -408,6 +464,8 @@ def main(argv=None):
           f"password={creds['password']!r}  "
           f"bearer_token={creds['api_token']!r}", flush=True)
     if demo_week:
+        print("  showcase day: dashboard, class board, schedule and reports "
+              "hold an invented school day in progress", flush=True)
         print(f"  configs demo: http://127.0.0.1:{args.port}/configs",
               flush=True)
         print(f"  tutoring demo: http://127.0.0.1:{args.port}/tutoring"
